@@ -9,6 +9,7 @@ import UIKit
 
 class ClientMyAccountViewController: CoreCollectionViewController {
 
+  weak var coordinator: MyAccountClientCoordinator?
   var userID: Int?
   var currentUserName = "Usuario"
   var currentUserEmail = ""
@@ -17,10 +18,22 @@ class ClientMyAccountViewController: CoreCollectionViewController {
         super.viewDidLoad()
       collectionView.backgroundColor = .systemGray6
       
-      setUpNavBar()
       registerCells()
       configureLayout()
     }
+  
+  override func viewWillAppear(_ animated: Bool) {
+
+      super.viewWillAppear(animated)
+
+      navigationController?.setNavigationBarHidden(
+          false,
+          animated: animated
+      )
+
+      setUpNavBar()
+
+  }
     
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
@@ -30,19 +43,100 @@ class ClientMyAccountViewController: CoreCollectionViewController {
 
   //MARK: - SET UP NAVIGATION BAR
   private func setUpNavBar() {
-   
-    //Left btn
-    let logoImageNav = UIImageView(image: UIImage(named: "logoHorizontal"))
-    logoImageNav.contentMode = .scaleAspectFit
-    logoImageNav.translatesAutoresizingMaskIntoConstraints = false
-    
-    navigationItem.leftBarButtonItem = UIBarButtonItem(customView: logoImageNav)
-    
-    NSLayoutConstraint.activate([
-      logoImageNav.widthAnchor.constraint(equalToConstant: 120),
-      logoImageNav.heightAnchor.constraint(equalToConstant: 40),
-    ])
+
+      // Logo de Legalis
+
+      let logoImageNav = UIImageView(image: UIImage(named: "logoHorizontal"))
+
+      logoImageNav.contentMode = .scaleAspectFit
+
+      logoImageNav.translatesAutoresizingMaskIntoConstraints = false
+
+      navigationItem.leftBarButtonItem = UIBarButtonItem(customView: logoImageNav)
+
+      // Botón de perfiles
+
+      let personBtn = UIButton(type: .system)
+
+      personBtn.setImage(
+          UIImage(named: "personGray"),
+          for: .normal
+      )
+
+      personBtn.imageView?.contentMode = .scaleAspectFit
+
+      personBtn.translatesAutoresizingMaskIntoConstraints = false
+
+      // Menú desplegable
+
+      personBtn.menu = ProfileMenuBuilder.makeMenu {
+          [weak self] userId in
+
+          self?.coordinator?.switchProfile(userId: userId)
+
+      }
+
+      personBtn.showsMenuAsPrimaryAction = true
+
+      personBtn.isEnabled = SessionManager.shared.isAuthenticated
+
+      navigationItem.rightBarButtonItem = UIBarButtonItem(
+          customView: personBtn
+      )
+
+      NSLayoutConstraint.activate([
+
+          logoImageNav.widthAnchor.constraint(
+              equalToConstant: 120
+          ),
+
+          logoImageNav.heightAnchor.constraint(
+              equalToConstant: 40
+          ),
+
+          personBtn.widthAnchor.constraint(
+              equalToConstant: 32
+          ),
+
+          personBtn.heightAnchor.constraint(
+              equalToConstant: 32
+          )
+
+      ])
+
   }
+  
+  // MARK: - CONFIRMAR CIERRE DE SESIÓN
+  private func showLogoutConfirmation() {
+
+      let alert = UIAlertController(
+          title: "Cerrar sesión",
+          message: "¿Estás seguro de que deseas cerrar sesión?",
+          preferredStyle: .alert
+      )
+
+      let cancelAction = UIAlertAction(
+          title: "Cancelar",
+          style: .cancel
+      )
+
+      let logoutAction = UIAlertAction(
+          title: "Cerrar sesión",
+          style: .destructive
+      ) { [weak self] _ in
+
+          self?.coordinator?.logout()
+
+      }
+
+      alert.addAction(cancelAction)
+
+      alert.addAction(logoutAction)
+
+      present(alert, animated: true)
+
+  }
+  
   
   //MARK: - REGISTER CELLS
   func registerCells() {
@@ -145,9 +239,10 @@ class ClientMyAccountViewController: CoreCollectionViewController {
       return section
       //MARK: - configuration section
     case .settings:
-        let section = createSectionLayout(section: 3)
-      
+      let section = createMenuSection(itemCount: 4)
+
       section.boundarySupplementaryItems = header
+
       return section
       //MARK: - logout section
     case .logout:
@@ -163,6 +258,33 @@ class ClientMyAccountViewController: CoreCollectionViewController {
    
 //MARK: - DELEGATES
 extension ClientMyAccountViewController: UICollectionViewDelegateFlowLayout {
+  
+  
+  override func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+
+      collectionView.deselectItem(at: indexPath, animated: true)
+
+      guard let section = SectionMyAccount(
+          rawValue: indexPath.section
+      ) else {
+
+          return
+
+      }
+
+      switch section {
+
+      case .logout:
+
+          showLogoutConfirmation()
+
+      default:
+
+          break
+
+      }
+
+  }
   
   override func numberOfSections(in collectionView: UICollectionView) -> Int {
     return SectionMyAccount.allCases.count
@@ -264,8 +386,28 @@ extension ClientMyAccountViewController: UICollectionViewDelegateFlowLayout {
 extension ClientMyAccountViewController {
   // MARK: - USER INFORMATION
   func configure(userID: Int) {
-    self.userID = userID
-    fetchUserInformation()
+
+      self.userID = userID
+
+      if let currentUser = SessionManager.shared.currentUser,
+         currentUser.id == userID {
+
+          currentUserName = currentUser.name
+
+          currentUserEmail = currentUser.email
+
+          if isViewLoaded {
+
+              collectionView.reloadData()
+
+          }
+
+      } else {
+
+          fetchUserInformation()
+
+      }
+
   }
   
   private func fetchUserInformation() {

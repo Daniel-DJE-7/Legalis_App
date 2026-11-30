@@ -4,62 +4,101 @@
 //
 //  Created by Daniel Figueredo on 29/4/26.
 //
-
 import UIKit
 
-class WelcomeViewController: UIViewController, welcomeViewDelegate, ClientCoordinatorDelegate, LawyerCoordinatorDelegate {
+class WelcomeViewController: UIViewController,  welcomeViewDelegate,
+                             ClientCoordinatorDelegate, LawyerCoordinatorDelegate {
 
-  var mainCoordinator: AppCoordinator?
-  var clientCoordinator: ClientCoordinator?
-  var lawyerCoordinator: LawyerCoordinator?
-  
+    var mainCoordinator: AppCoordinator?
+
+    var clientCoordinator: ClientCoordinator?
+
+    var lawyerCoordinator: LawyerCoordinator?
+
+    // MARK: - LOAD VIEW
     override func loadView() {
-      let welcomView = WelcomeView()
-      welcomView.delegate = self
-      
-      view = welcomView
-    }
-  
-  override func viewDidLoad() {
-    super.viewDidLoad()
-//          for family in UIFont.familyNames {
-//            print(family)
-//            for name in UIFont.fontNames(forFamilyName: family) {
-//              print(name)
-//            }
-//          }
-  }
-  
-  func clientSignUp() {
-    
-    self.clientCoordinator = ClientCoordinator(viewController: self)
-    //asignamos el coordinator
-    self.clientCoordinator?.delegate = self
-    
-    self.clientCoordinator?.start()
 
-  }
-  
-  func lawyerSignUp() {
-    self.lawyerCoordinator = LawyerCoordinator(viewController: self)
-    self.lawyerCoordinator?.delegate = self// Asignamos el delegado del Abogado
-    self.lawyerCoordinator?.start()
-  }
-  
-  // MARK: - ClientCoordinatorDelegate
-  // Esta función se ejecuta automáticamente cuando el modal termina de cerrarse
-  func clientCoordinatorDidSignUpSuccessfully(_ coordinator: ClientCoordinator, userID: Int) {
-    // Le ordenamos al coordinador raíz que cambie al TabBar del Cliente
-    mainCoordinator?.switchToFlow(for: .client, userID: userID)
-    self.clientCoordinator = nil
-   }
-  
-  // MARK: - LawyerCoordinatorDelegate
-  func lawyerCoordinatorDidSignUpSuccessfully(_ coordinator: LawyerCoordinator, userID: Int) {
-     //aqui estamos switcheando para que se vean las vistas de los abogados
-      mainCoordinator?.switchToFlow(for: .lawyer, userID: userID)
-     //Limpiamos la referencia para liberar memoria
-     self.lawyerCoordinator = nil
-   }
-  
+        let welcomeView = WelcomeView()
+
+        welcomeView.delegate = self
+
+        view = welcomeView
+
+    }
+
+    override func viewDidLoad() {
+
+        super.viewDidLoad()
+
+    }
+
+    // MARK: - REGISTRO CLIENTE
+
+    func clientSignUp() {
+
+        self.clientCoordinator = ClientCoordinator(
+            viewController: self
+        )
+
+        self.clientCoordinator?.delegate = self
+
+        self.clientCoordinator?.start()
+
+    }
+
+    // MARK: - REGISTRO ABOGADO
+
+    func lawyerSignUp() {
+
+        self.lawyerCoordinator = LawyerCoordinator(
+            viewController: self
+        )
+
+        self.lawyerCoordinator?.delegate = self
+
+        self.lawyerCoordinator?.start()
+
+    }
+
+    // MARK: - CLIENT COORDINATOR DELEGATE
+    func clientCoordinatorDidSignUpSuccessfully(_ coordinator: ClientCoordinator, userID: Int) {
+
+        // Registrar que existe una cuenta
+
+        AppPreferences.markAccountAsRegistered()
+
+        // Navegar al Home del cliente
+
+        mainCoordinator?.switchToFlow(
+            for: .client,
+            userID: userID
+        )
+
+        // Liberar el coordinador
+
+        self.clientCoordinator = nil
+
+    }
+
+    // MARK: - LAWYER COORDINATOR DELEGATE
+
+    func lawyerCoordinatorDidSignUpSuccessfully(_ coordinator: LawyerCoordinator, userID: Int) {
+
+        // Registrar que existe una cuenta
+
+        AppPreferences.markAccountAsRegistered()
+
+        // Navegar al Home del abogado
+
+        mainCoordinator?.switchToFlow(
+            for: .lawyer,
+            userID: userID
+        )
+
+        // Liberar el coordinador
+
+        self.lawyerCoordinator = nil
+
+    }
+
 }

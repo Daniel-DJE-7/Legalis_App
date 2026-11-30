@@ -11,6 +11,7 @@ enum APIEndopoint {
   
   static let baseURL = "http://127.0.0.1:8000"
   static let users = "\(baseURL)/users/"
+  static let login = "\(baseURL)/users/login"
   static let appointments = "\(baseURL)/appointments/"
   static let payments = "\(baseURL)/payments/"
   static let lawyers = "\(baseURL)/lawyers/"

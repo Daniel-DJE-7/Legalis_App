@@ -7,23 +7,62 @@
 
 import UIKit
 
+@MainActor
 class MyAccountClientCoordinator: Coordinator {
 
-  var navigationController: UINavigationController?
-  let userID: Int
-  
-  init(navigationController: UINavigationController? = nil, userID: Int) {
-    self.navigationController = navigationController
-    self.userID = userID
-  }
-  
-  func start() {
-    guard let myAccountVC = navigationController?.viewControllers.first as? ClientMyAccountViewController else {
-      print("No se encontró la pantalla de perfil")
-      return
+    var navigationController: UINavigationController?
+
+    weak var parentCoordinator: MainClientTabBarCoordinator?
+
+    let userID: Int
+
+    init(
+        navigationController: UINavigationController? = nil,
+        userID: Int
+    ) {
+
+        self.navigationController = navigationController
+        self.userID = userID
+
     }
-    
-    myAccountVC.configure(userID: userID)
-  }
-   
+
+    // MARK: - START
+
+    func start() {
+
+        guard let myAccountVC = navigationController?
+            .viewControllers.first as? ClientMyAccountViewController else {
+
+            print("No se encontró la pantalla de perfil")
+
+            return
+
+        }
+
+        myAccountVC.coordinator = self
+
+        myAccountVC.configure(userID: userID)
+
+    }
+
+    // MARK: - CAMBIAR PERFIL
+
+    func switchProfile(userId: Int) {
+
+        parentCoordinator?
+            .parentCoordinator?
+            .switchProfile(userId: userId)
+
+    }
+
+    // MARK: - CERRAR SESIÓN GLOBAL
+
+    func logout() {
+
+        parentCoordinator?
+            .parentCoordinator?
+            .logout()
+
+    }
+
 }

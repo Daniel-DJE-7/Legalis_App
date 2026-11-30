@@ -42,6 +42,94 @@ final class APICaller {
   
   private init() {}
   
+  // MARK: - INICIAR SESIÓN
+  func login(credentials: LoginRequestModel) async throws -> LoginResponseModel {
+
+      guard let url = URL(string: APIEndopoint.login) else {
+          throw APIError.invalidURL
+      }
+
+      var request = URLRequest(url: url)
+
+      request.httpMethod = "POST"
+
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+      do {
+
+          // Convertir las credenciales a JSON
+
+          let encoder = JSONEncoder()
+
+          encoder.keyEncodingStrategy = .convertToSnakeCase
+
+          request.httpBody = try encoder.encode(credentials)
+
+          // Enviar la petición a FastAPI
+
+          let (data, response) = try await URLSession.shared.data(
+              for: request
+          )
+
+          guard let httpResponse = response as? HTTPURLResponse else {
+              throw APIError.invalidResponse
+          }
+
+          // Validar la respuesta del servidor
+
+          guard httpResponse.statusCode == 200 else {
+
+              if let errorResponse = try? JSONDecoder().decode(
+                  LoginAPIErrorResponse.self,
+                  from: data
+              ) {
+
+                  throw NSError(
+                      domain: "LegalisApp.Login",
+                      code: httpResponse.statusCode,
+                      userInfo: [
+                          NSLocalizedDescriptionKey: errorResponse.detail
+                      ]
+                  )
+              }
+
+              throw APIError.serverError(httpResponse.statusCode)
+          }
+
+          // Convertir la respuesta a un modelo Swift
+
+          let decoder = JSONDecoder()
+
+          decoder.keyDecodingStrategy = .convertFromSnakeCase
+
+          return try decoder.decode(
+              LoginResponseModel.self,
+              from: data
+          )
+
+      } catch let error as APIError {
+
+          throw error
+
+      } catch is DecodingError {
+
+          throw APIError.decodingError
+
+      } catch is EncodingError {
+
+          throw APIError.decodingError
+
+      } catch is URLError {
+
+          throw APIError.networkError
+
+      } catch {
+
+          throw error
+      }
+  }
+  
+  
   func getUser() async throws -> [UserModel] {//async throws Permite ejecutar solicitudes asíncronas y manejar errores.
     
     guard let url = URL(string: APIEndopoint.users) else {
@@ -436,7 +524,10 @@ final class APICaller {
 }
 
 // MARK: - Mensajes de error de FastAPI
-
 private struct AppointmentAPIErrorResponse: Decodable {
+    let detail: String
+}
+
+private struct LoginAPIErrorResponse: Decodable {
     let detail: String
 }

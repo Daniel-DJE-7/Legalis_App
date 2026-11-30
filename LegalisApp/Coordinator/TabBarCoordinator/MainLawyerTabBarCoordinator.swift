@@ -37,6 +37,7 @@ class MainLawyerTabBarCoordinator: Coordinator {
     let homeCoordinator = HomeLawyerCoordinator(navigationController: homeNav, userID: userID)
     let chatCoordinator = ChatLawyerCoordinator(navigationController: chatNav)
     let profileCoordinator = ProfileLawyerCoordinator(navigationController: profileNav, userID: userID)
+    profileCoordinator.parentCoordinator = self
     
     // 4. Guardamos las referencias de los flujos en memoria
     childCoordinators = [

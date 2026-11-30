@@ -59,7 +59,9 @@ class MainClientTabBarCoordinator: Coordinator {
     
     let favoritesCoordinator = FavoritesClientCoordinator(navigationController: favoritesNav)
     favoritesCoordinator.delegate = self
+    
     let myAccountCoordinator = MyAccountClientCoordinator(navigationController: myAccountNav, userID: userID)
+    myAccountCoordinator.parentCoordinator = self
     
     //4. guardamos referencias en memoria
     childCoordinators = [

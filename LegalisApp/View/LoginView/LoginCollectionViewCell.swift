@@ -7,9 +7,15 @@
 
 import UIKit
 
+@MainActor
+protocol LoginCollectionViewCellDelegate: AnyObject {
+    func didTapLogin(email: String, password: String)
+}
+
 class LoginCollectionViewCell: UICollectionViewCell {
     
   static let identifier = "LoginCollectionViewCell"
+  weak var delegate: LoginCollectionViewCellDelegate?
   
   // background image
   private let backgroundImage: UIImageView = {
@@ -45,7 +51,7 @@ class LoginCollectionViewCell: UICollectionViewCell {
     label.numberOfLines = 0
     
     let attributedString = NSAttributedString(
-      string: "USUARIO",
+      string: "",
       attributes: [
         .kern : 1.3,
         .font : UIFont(name: "Inter-Regular", size: 13) as Any,
@@ -174,6 +180,15 @@ class LoginCollectionViewCell: UICollectionViewCell {
     passwordTxtField.leftView = paddingPassword
     passwordTxtField.leftViewMode = .always
     
+    // MARK: - CONFIGURACIÓN DE CREDENCIALES
+    emailTxtField.autocapitalizationType = .none
+    emailTxtField.autocorrectionType = .no
+    emailTxtField.textContentType = .username
+
+    passwordTxtField.autocapitalizationType = .none
+    passwordTxtField.autocorrectionType = .no
+    passwordTxtField.textContentType = .password
+    
   }
   
   private func setUpBtn() {
@@ -288,7 +303,11 @@ class LoginCollectionViewCell: UICollectionViewCell {
   }
   
   @objc func dipTapLoginBtn() {
-    print("ok")
+    let email = emailTxtField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+    let password = passwordTxtField.text ?? ""
+
+    delegate?.didTapLogin(email: email, password: password)
   }
   
   

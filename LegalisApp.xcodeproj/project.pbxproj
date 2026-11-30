@@ -109,6 +109,8 @@
 		8D6063B12FD0D48600E36252 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 8D6063772FD0D48500E36252 /* OFL.txt */; };
 		8D6063B22FD0D48600E36252 /* Inter.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8D6063782FD0D48500E36252 /* Inter.ttf */; };
 		8D6063B32FD0D48600E36252 /* README.txt in Resources */ = {isa = PBXBuildFile; fileRef = 8D6063792FD0D48500E36252 /* README.txt */; };
+		8D73EEF430BDF8B50024D551 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D73EEF330BDF8B50024D551 /* AppPreferences.swift */; };
+		8D73EEF630BE2A120024D551 /* ProfileMenuBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D73EEF530BE2A120024D551 /* ProfileMenuBuilder.swift */; };
 		8D7497662FB2721A009D6AD7 /* CoreCollectionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D7497652FB2721A009D6AD7 /* CoreCollectionViewController.swift */; };
 		8D75F2423050C73100871A02 /* MainClientTabBarCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D75F2413050C73100871A02 /* MainClientTabBarCoordinator.swift */; };
 		8D75F2453050C95000871A02 /* HomeClientCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D75F2443050C95000871A02 /* HomeClientCoordinator.swift */; };
@@ -295,6 +297,8 @@
 		8D6063772FD0D48500E36252 /* OFL.txt */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
 		8D6063782FD0D48500E36252 /* Inter.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Inter.ttf; sourceTree = "<group>"; };
 		8D6063792FD0D48500E36252 /* README.txt */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = README.txt; sourceTree = "<group>"; };
+		8D73EEF330BDF8B50024D551 /* AppPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPreferences.swift; sourceTree = "<group>"; };
+		8D73EEF530BE2A120024D551 /* ProfileMenuBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileMenuBuilder.swift; sourceTree = "<group>"; };
 		8D7497652FB2721A009D6AD7 /* CoreCollectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreCollectionViewController.swift; sourceTree = "<group>"; };
 		8D75F2413050C73100871A02 /* MainClientTabBarCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainClientTabBarCoordinator.swift; sourceTree = "<group>"; };
 		8D75F2443050C95000871A02 /* HomeClientCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeClientCoordinator.swift; sourceTree = "<group>"; };
@@ -498,6 +502,7 @@
 				8D18D07B2FA28C700038AB85 /* WelcomeView */,
 				8DC2A2E02FFEE4C6004AC3B1 /* MyAccountLawyerTableViewCell.swift */,
 				8DD5E374300995AE0093DA03 /* GreetingsHeaderCollectionViewCell.swift */,
+				8D73EEF530BE2A120024D551 /* ProfileMenuBuilder.swift */,
 			);
 			path = View;
 			sourceTree = "<group>";
@@ -1038,6 +1043,7 @@
 				8DF9D50530A27A6F00328645 /* APICaller.swift */,
 				8DF9D50730A27A9A00328645 /* APIEndpoint.swift */,
 				8D20474F30B7A22700C7D9C4 /* SessionManager.swift */,
+				8D73EEF330BDF8B50024D551 /* AppPreferences.swift */,
 			);
 			path = Manager;
 			sourceTree = "<group>";
@@ -1273,6 +1279,7 @@
 				8DB159202FF2BCD100EC6B14 /* PaymentHeaderCollectionViewCell.swift in Sources */,
 				8D9B880A300147F800F496CF /* LoginCollectionViewController.swift in Sources */,
 				8DA577642FE05D6D000EC1C4 /* LawyersListHeaderCollectionViewCell.swift in Sources */,
+				8D73EEF430BDF8B50024D551 /* AppPreferences.swift in Sources */,
 				8D8D814930B60A11000B1586 /* AppointmentAPIModel.swift in Sources */,
 				8D44E4662FAAB80300AC5242 /* ClientsSignUpViewController.swift in Sources */,
 				8DF4DAD9305335B8008D1038 /* HomeLawyerCoordinator.swift in Sources */,
@@ -1286,6 +1293,7 @@
 				8D496CC92FF818AE004AD901 /* CardDetailsCollectionViewCell.swift in Sources */,
 				8D8D3E512FEDDDF60021BFE0 /* HoursCollectionViewCell.swift in Sources */,
 				8D18D0982FA2BBA10038AB85 /* WelcomeViewController.swift in Sources */,
+				8D73EEF630BE2A120024D551 /* ProfileMenuBuilder.swift in Sources */,
 				8D9B880C3001492900F496CF /* LoginCollectionViewCell.swift in Sources */,
 				8D04F9A12FFBFF550029A37D /* SuccessCheckPointCollectionViewCell.swift in Sources */,
 				8DF0C6FF2FFDBEE200647129 /* Coordinator.swift in Sources */,

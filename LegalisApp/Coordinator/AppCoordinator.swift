@@ -18,19 +18,36 @@ class AppCoordinator: Coordinator {
         self.navigationController = navigationController
     }
 
-    // MARK: - PANTALLA DE BIENVENIDA
+  // MARK: - PANTALLA DE BIENVENIDA
 
-    func start() {
+  // MARK: - NAVEGACIÓN INICIAL
+  func start() {
+    AppPreferences.markAccountAsRegistered()
+      if AppPreferences.hasRegisteredAccount {
 
-        let welcomeVC = WelcomeViewController()
+          let loginVC = LoginCollectionViewController()
 
-        welcomeVC.mainCoordinator = self
+          loginVC.delegate = self
 
-        navigationController?.setViewControllers(
-            [welcomeVC],
-            animated: false
-        )
-    }
+          navigationController?.setViewControllers(
+              [loginVC],
+              animated: false
+          )
+
+      } else {
+
+          let welcomeVC = WelcomeViewController()
+
+          welcomeVC.mainCoordinator = self
+
+          navigationController?.setViewControllers(
+              [welcomeVC],
+              animated: false
+          )
+
+      }
+
+  }
 
     // MARK: - INICIAR SESIÓN
 
@@ -47,11 +64,7 @@ class AppCoordinator: Coordinator {
     }
 
     // MARK: - NAVEGACIÓN SEGÚN EL PERFIL
-
-    func switchToFlow(
-        for userType: UserType,
-        userID: Int? = nil
-    ) {
+    func switchToFlow(for userType: UserType,userID: Int? = nil) {
 
         guard let userID = userID else {
             print("Error: no se recibió el ID del usuario.")
@@ -120,17 +133,80 @@ class AppCoordinator: Coordinator {
         )
     }
 
-    // MARK: - CERRAR SESIÓN
+  // MARK: - NAVEGAR AL PERFIL AUTENTICADO
+  private func navigateToAuthenticatedProfile(_ profile: AuthenticatedProfileModel) {
 
+      switch profile.user.accountType {
+
+      case "client":
+
+          switchToFlow(for: .client, userID: profile.user.id)
+
+      case "lawyer":
+
+          switchToFlow(for: .lawyer, userID: profile.user.id)
+
+      default:
+
+          logout()
+
+          print("Error: tipo de cuenta desconocido.")
+
+      }
+
+  }
+
+  // MARK: - CAMBIAR PERFIL AUTENTICADO
+
+  @discardableResult
+  func switchProfile(userId: Int) -> Bool {
+
+      guard SessionManager.shared.isAuthenticated,
+            getMainWindow() != nil else {
+
+          return false
+
+      }
+
+      // Evitar reconstruir el flujo del perfil actual
+
+      if SessionManager.shared.currentUser?.id == userId {
+          return true
+      }
+
+      // Activar el perfil seleccionado
+
+      guard SessionManager.shared.selectProfile(
+          userId: userId
+      ) else {
+
+          return false
+
+      }
+
+      guard let profile = SessionManager.shared.activeProfile else {
+
+          return false
+
+      }
+
+      // Navegar al Home del perfil seleccionado
+      navigateToAuthenticatedProfile(profile)
+      return true
+
+  }
+  
+  
+    // MARK: - CERRAR SESIÓN
     func logout() {
 
+      // Eliminar los perfiles y tokens de la memoria
+      SessionManager.shared.logout()
+      
         guard let window = getMainWindow() else {
             print("Error: no se encontró la ventana principal.")
             return
         }
-
-        // Eliminar los perfiles y tokens de la memoria
-        SessionManager.shared.logout()
 
         // Liberar los coordinadores del flujo anterior
         childCoordinators.removeAll()
@@ -177,31 +253,11 @@ class AppCoordinator: Coordinator {
 
 extension AppCoordinator: LoginCollectionViewControllerDelegate {
 
-    func loginDidFinish(
-        with profile: AuthenticatedProfileModel
-    ) {
+    func loginDidFinish(with profile: AuthenticatedProfileModel) {
 
-        switch profile.user.accountType {
+      AppPreferences.markAccountAsRegistered()
+      navigateToAuthenticatedProfile(profile)
 
-        case "client":
-
-            switchToFlow(
-                for: .client,
-                userID: profile.user.id
-            )
-
-        case "lawyer":
-
-            switchToFlow(
-                for: .lawyer,
-                userID: profile.user.id
-            )
-
-        default:
-
-            SessionManager.shared.logout()
-
-            print("Error: tipo de cuenta desconocido.")
-        }
     }
+
 }
