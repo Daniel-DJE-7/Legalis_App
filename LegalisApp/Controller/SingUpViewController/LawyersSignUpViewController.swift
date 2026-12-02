@@ -22,6 +22,7 @@ class LawyersSignUpViewController: CoreCollectionViewController {
   
   //AGREGAMOS LA REFERENCIA AL COORDINADOR AQUÍ
   weak var coordinator: LawyerCoordinator?
+  private var isRegistering = false
   
   private let gendersOptions = ["Ninguno","Masculino", "Femenino"]
   //private let practiceType = ["Ninguno","Independiente", "Bufete o Empresa"]
@@ -67,9 +68,14 @@ class LawyersSignUpViewController: CoreCollectionViewController {
     
   //MARK: - actionButton for close signUp view
   func closeNavActionButton() {
-    lawyersSignUpView.onCloseNavBtnTapped = { [weak self] in
-      self?.dismiss(animated: true)
-    }
+
+      lawyersSignUpView.onCloseNavBtnTapped = { [weak self] in
+          guard let self = self,
+                !self.isRegistering else {
+              return
+          }
+          self.dismiss(animated: true)
+      }
   }
   
 }
@@ -118,7 +124,9 @@ extension LawyersSignUpViewController: UIPickerViewDelegate, UIPickerViewDataSou
 //method to prevent users to type in the textfield
 extension LawyersSignUpViewController: UITextFieldDelegate {
   
-  func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+  func textField(_ textField: UITextField,
+                 shouldChangeCharactersIn range: NSRange,
+                 replacementString string: String) -> Bool {
     return false
   }
 }
@@ -386,60 +394,155 @@ extension LawyersSignUpViewController: LawyersSignUpViewDelegate {
 }
 
 extension LawyersSignUpViewController {
-  private func registerLawyer(credentials: ExtractingCredentialsModel, userType: UserType) {
 
-      // Convertir el sexo al formato que espera FastAPI
-      let sexValue: String?
+  @MainActor
+  private func finishRegistration() {
 
-      switch credentials.sex {
+      isRegistering = false
+      view.isUserInteractionEnabled = true
+
+  }
+  
+    // MARK: - REGISTER LAWYER
+    private func registerLawyer(credentials: ExtractingCredentialsModel, userType: UserType) {
+
+        guard !isRegistering else {
+            return
+        }
+
+        let sexValue: String?
+
+        switch credentials.sex {
+
         case .male:
+
             sexValue = "male"
+
         case .female:
+
             sexValue = "female"
+
         case .none:
+
             sexValue = nil
-      }
 
-    let accountType: String = "lawyer"
-    
-    
-      // Crear el modelo que enviaremos al backend miriam@g.com
-      let newLawyer = UserRegistrationModel(
-          name: credentials.name,
-          email: credentials.email,
-          password: credentials.password,
-          identityCard: credentials.numberOfDocument,
-          phoneNumber: credentials.mobileNumber,
-          sex: sexValue,
-          accountType: accountType
-      )
+        }
 
-      // Enviar los datos a la API
-      Task {
-          do {
-              let registeredUser = try await APICaller.shared.registerUser(user: newLawyer)
+        let newLawyer = UserRegistrationModel(
+            name: credentials.name,
+            email: credentials.email,
+            password: credentials.password,
+            identityCard: credentials.numberOfDocument,
+            phoneNumber: credentials.mobileNumber,
+            sex: sexValue,
+            accountType: "lawyer"
+        )
 
-              print("Abogado registrado correctamente")
-              print("ID: \(registeredUser.id)")
-              print("Nombre: \(registeredUser.name)")
-              print("Correo: \(registeredUser.email)")
+        let loginCredentials = LoginRequestModel(
+            email: credentials.email,
+            password: credentials.password
+        )
 
-              // Navegar solamente cuando el backend confirme el registro
-            self.coordinator?.userDidSignUpSuccessfully(userID: registeredUser.id)
+        view.endEditing(true)
 
-          } catch {
-              print("Error al registrar abogado: \(error.localizedDescription)")
+        isRegistering = true
 
+        view.isUserInteractionEnabled = false
+
+        Task { @MainActor [weak self] in
+
+            guard let self = self else {
+                return
+            }
+
+            // MARK: - REGISTRAR USUARIO
+            let registeredUser: UserModel
+
+            do {
+
+                registeredUser = try await APICaller.shared.registerUser(
+                    user: newLawyer
+                )
+
+                AppPreferences.markAccountAsRegistered()
+
+                print("Abogado registrado correctamente")
+                print("ID: \(registeredUser.id)")
+
+            } catch {
+
+              self.finishRegistration()
+              
               let alert = Utilities.creatingAlerts(
-                  style: .default,
-                  titleAction: "Aceptar",
-                  titleAlert: "ERROR AL REGISTRAR",
-                  message: error.localizedDescription,
-                  preferredStyle: .alert
+                    style: .default,
+                    titleAction: "Aceptar",
+                    titleAlert: "Error en el registro",
+                    message: error.localizedDescription,
+                    preferredStyle: .alert
               )
 
-              self.present(alert, animated: true)
-          }
-      }
-  }
+                self.present(alert, animated: true)
+
+                return
+
+            }
+
+            // MARK: - AUTENTICACIÓN AUTOMÁTICA
+
+            do {
+
+                let profile = try await APICaller.shared.authenticateRegisteredUser(
+                    user: registeredUser,
+                    credentials: loginCredentials
+                )
+
+                self.lawyersSignUpView.textFields[4].text = nil
+
+                print("Abogado autenticado correctamente")
+                print("ID activo: \(profile.user.id)")
+
+                self.finishRegistration()
+              
+                self.coordinator?.userDidSignUpSuccessfully(userID: profile.user.id)
+
+            } catch {
+
+                SessionManager.shared.logout()
+
+                self.lawyersSignUpView.textFields[4].text = nil
+                self.finishRegistration()
+                self.showRegistrationLoginAlert()
+
+            }
+
+        }
+
+    }
+
+    // MARK: - REGISTRO EXITOSO SIN AUTENTICACIÓN
+    private func showRegistrationLoginAlert() {
+
+        let alert = UIAlertController(
+            title: "Registro exitoso",
+            message: """
+            Tu cuenta fue creada correctamente, pero no fue posible iniciar sesión automáticamente. Ingresa con tu correo y contraseña.
+            """,
+            preferredStyle: .alert
+        )
+
+        alert.addAction(
+            UIAlertAction(
+                title: "Iniciar sesión",
+                style: .default
+            ) { [weak self] _ in
+
+                self?.coordinator?.registrationRequiresLogin()
+
+            }
+        )
+
+        present(alert, animated: true)
+
+    }
+
 }

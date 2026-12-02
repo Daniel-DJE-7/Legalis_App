@@ -13,6 +13,11 @@ struct LoginRequestModel: Encodable {
     let password: String
 }
 
+// MARK: - CREAR SEGUNDO PERFIL
+struct SecondaryProfileCreateModel: Encodable {
+    let accountType: String
+}
+
 // MARK: - PERFIL AUTENTICADO
 struct AuthenticatedProfileModel: Decodable {
     let accessToken: String

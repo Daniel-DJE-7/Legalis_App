@@ -6,8 +6,10 @@
 //
 import UIKit
 
-class WelcomeViewController: UIViewController,  welcomeViewDelegate,
-                             ClientCoordinatorDelegate, LawyerCoordinatorDelegate {
+class WelcomeViewController: UIViewController,
+                             welcomeViewDelegate,
+                             ClientCoordinatorDelegate,
+                             LawyerCoordinatorDelegate {
 
     var mainCoordinator: AppCoordinator?
 
@@ -16,6 +18,7 @@ class WelcomeViewController: UIViewController,  welcomeViewDelegate,
     var lawyerCoordinator: LawyerCoordinator?
 
     // MARK: - LOAD VIEW
+
     override func loadView() {
 
         let welcomeView = WelcomeView()
@@ -36,13 +39,13 @@ class WelcomeViewController: UIViewController,  welcomeViewDelegate,
 
     func clientSignUp() {
 
-        self.clientCoordinator = ClientCoordinator(
+        clientCoordinator = ClientCoordinator(
             viewController: self
         )
 
-        self.clientCoordinator?.delegate = self
+        clientCoordinator?.delegate = self
 
-        self.clientCoordinator?.start()
+        clientCoordinator?.start()
 
     }
 
@@ -50,54 +53,58 @@ class WelcomeViewController: UIViewController,  welcomeViewDelegate,
 
     func lawyerSignUp() {
 
-        self.lawyerCoordinator = LawyerCoordinator(
+        lawyerCoordinator = LawyerCoordinator(
             viewController: self
         )
 
-        self.lawyerCoordinator?.delegate = self
+        lawyerCoordinator?.delegate = self
 
-        self.lawyerCoordinator?.start()
+        lawyerCoordinator?.start()
 
     }
 
-    // MARK: - CLIENT COORDINATOR DELEGATE
+    // MARK: - CLIENTE REGISTRADO Y AUTENTICADO
+
     func clientCoordinatorDidSignUpSuccessfully(_ coordinator: ClientCoordinator, userID: Int) {
-
-        // Registrar que existe una cuenta
-
-        AppPreferences.markAccountAsRegistered()
-
-        // Navegar al Home del cliente
 
         mainCoordinator?.switchToFlow(
             for: .client,
             userID: userID
         )
 
-        // Liberar el coordinador
-
-        self.clientCoordinator = nil
+        clientCoordinator = nil
 
     }
 
-    // MARK: - LAWYER COORDINATOR DELEGATE
+    // MARK: - ABOGADO REGISTRADO Y AUTENTICADO
 
     func lawyerCoordinatorDidSignUpSuccessfully(_ coordinator: LawyerCoordinator, userID: Int) {
-
-        // Registrar que existe una cuenta
-
-        AppPreferences.markAccountAsRegistered()
-
-        // Navegar al Home del abogado
 
         mainCoordinator?.switchToFlow(
             for: .lawyer,
             userID: userID
         )
 
-        // Liberar el coordinador
+        lawyerCoordinator = nil
 
-        self.lawyerCoordinator = nil
+    }
+
+    // MARK: - CLIENTE REGISTRADO SIN AUTENTICACIÓN
+    func clientCoordinatorRequiresLogin(_ coordinator: ClientCoordinator) {
+
+        mainCoordinator?.logout()
+
+        clientCoordinator = nil
+
+    }
+
+    // MARK: - ABOGADO REGISTRADO SIN AUTENTICACIÓN
+
+    func lawyerCoordinatorRequiresLogin(_ coordinator: LawyerCoordinator) {
+
+        mainCoordinator?.logout()
+
+        lawyerCoordinator = nil
 
     }
 

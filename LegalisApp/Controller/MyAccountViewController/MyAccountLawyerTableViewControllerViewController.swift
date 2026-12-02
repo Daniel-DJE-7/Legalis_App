@@ -41,7 +41,7 @@ class MyAccountLawyerTableViewController: CoreCollectionViewController {
     collectionView.frame = view.bounds
   }
   
-  //MARK: - SET UP NAVIGATION BAR
+  // MARK: - SET UP NAVIGATION BAR
   private func setUpNavBar() {
 
       // Logo de Legalis
@@ -73,12 +73,28 @@ class MyAccountLawyerTableViewController: CoreCollectionViewController {
 
       // Menú desplegable
 
-      personBtn.menu = ProfileMenuBuilder.makeMenu {
-          [weak self] userId in
+      personBtn.menu = ProfileMenuBuilder.makeMenu(
 
-          self?.coordinator?.switchProfile(userId: userId)
+          onProfileSelected: { [weak self] userId in
 
-      }
+              self?.coordinator?.switchProfile(
+                  userId: userId
+              )
+          },
+
+          onCreateProfile: { [weak self] accountType in
+
+              guard let self = self else {
+
+                  return
+              }
+
+              self.coordinator?.createProfile(
+                  accountType: accountType,
+                  from: self
+              )
+          }
+      )
 
       personBtn.showsMenuAsPrimaryAction = true
 
@@ -105,9 +121,7 @@ class MyAccountLawyerTableViewController: CoreCollectionViewController {
           personBtn.heightAnchor.constraint(
               equalToConstant: 32
           )
-
       ])
-
   }
   
   // MARK: - CONFIRMAR CIERRE DE SESIÓN

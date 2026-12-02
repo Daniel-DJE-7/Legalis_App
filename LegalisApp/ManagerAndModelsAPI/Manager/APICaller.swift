@@ -220,6 +220,141 @@ final class APICaller {
     
   }
   
+  // MARK: - AUTENTICACIÓN DESPUÉS DEL REGISTRO
+  @MainActor
+  func authenticateRegisteredUser(user: UserModel,
+                                  credentials: LoginRequestModel) async throws -> AuthenticatedProfileModel {
+
+      let response = try await login(credentials: credentials)
+
+      guard response.primaryUserId == user.id,
+            response.primaryAccountType == user.accountType else {
+
+          throw APIError.invalidResponse
+
+      }
+
+      SessionManager.shared.startSession(with: response)
+
+      guard let profile = SessionManager.shared.activeProfile,
+            profile.user.id == user.id else {
+
+          SessionManager.shared.logout()
+
+          throw APIError.invalidResponse
+
+      }
+
+      return profile
+
+  }
+  
+  // MARK: - CREAR SEGUNDO PERFIL
+
+  func createSecondaryProfile(accountType: String, accessToken: String) async throws -> AuthenticatedProfileModel {
+
+      guard let url = URL(
+          string: APIEndopoint.createProfile
+      ) else {
+          throw APIError.invalidURL
+      }
+
+      var request = URLRequest(url: url)
+
+      request.httpMethod = "POST"
+
+      request.setValue(
+          "application/json",
+          forHTTPHeaderField: "Content-Type"
+      )
+
+      request.setValue(
+          "Bearer \(accessToken)",
+          forHTTPHeaderField: "Authorization"
+      )
+
+      let profileData = SecondaryProfileCreateModel(
+          accountType: accountType
+      )
+
+      do {
+
+          // Convertir los datos a JSON
+
+          let encoder = JSONEncoder()
+
+          encoder.keyEncodingStrategy = .convertToSnakeCase
+
+          request.httpBody = try encoder.encode(profileData)
+
+          // Enviar la petición al backend
+
+          let (data, response) = try await URLSession.shared.data(
+              for: request
+          )
+
+          guard let httpResponse = response as? HTTPURLResponse else {
+
+              throw APIError.invalidResponse
+          }
+
+          // Validar la respuesta del servidor
+
+          guard httpResponse.statusCode == 201 else {
+
+              if let errorResponse = try? JSONDecoder().decode(
+                  LoginAPIErrorResponse.self,
+                  from: data
+              ) {
+
+                  throw NSError(
+                      domain: "LegalisApp.Profiles",
+                      code: httpResponse.statusCode,
+                      userInfo: [
+                          NSLocalizedDescriptionKey: errorResponse.detail
+                      ]
+                  )
+              }
+
+              throw APIError.serverError(
+                  httpResponse.statusCode
+              )
+          }
+
+          // Decodificar el nuevo perfil autenticado
+
+          let decoder = JSONDecoder()
+
+          decoder.keyDecodingStrategy = .convertFromSnakeCase
+
+          return try decoder.decode(
+              AuthenticatedProfileModel.self,
+              from: data
+          )
+
+      } catch let error as APIError {
+
+          throw error
+
+      } catch is DecodingError {
+
+          throw APIError.decodingError
+
+      } catch is EncodingError {
+
+          throw APIError.decodingError
+
+      } catch is URLError {
+
+          throw APIError.networkError
+
+      } catch {
+
+          throw error
+      }
+  }
+  
+  
   // MARK: - REGISTRAR PAGO
   func registerPayment(payment: PaymentCreateModel) async throws -> PaymentResponseModel {
 

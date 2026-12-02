@@ -12,6 +12,7 @@ class ClientsSignUpViewController: UIViewController {
 
   //Agregamos la referencia del coordinator
   weak var coordinator: ClientCoordinator?
+  private var isRegistering = false
   let clientsSignUpView = ClientsSignUpView()
   
     override func loadView() {
@@ -44,6 +45,9 @@ extension ClientsSignUpViewController: ClientsSignUpViewDelegate {
 
   //CLOSE NAVBAR BUTTON
   func onCloseNavBtnTapped() {
+    guard !isRegistering else {
+        return
+    }
     self.dismiss(animated: true)
   }
   
@@ -221,58 +225,160 @@ extension ClientsSignUpViewController: ClientsSignUpViewDelegate {
 }
 
 extension ClientsSignUpViewController {
-  
-  // MARK: - Register client
-  private func registerClient(credentials: ExtractingCredentialsModel, userType: UserType) {
-    
-    let sexValue: String?
-    
-    switch credentials.sex {
-      case .male:
-          sexValue = "male"
 
-      case .female:
-          sexValue = "female"
+  @MainActor
+  private func finishRegistration() {
 
-      case .none:
-          sexValue = nil
-    }
-    
-    let accountType = "client"
-    
-    let newClient = UserRegistrationModel(name: credentials.name,
-                                          email: credentials.email,
-                                          password: credentials.password,
-                                          identityCard: credentials.numberOfDocument,
-                                          phoneNumber: credentials.mobileNumber,
-                                          sex: sexValue,
-                                          accountType: accountType)
-    
-    Task {
-      
-      do {
-        let registeredUser = try await APICaller.shared.registerUser(user: newClient)
-        print("Cliente registrado correctamente")
-        print("ID: \(registeredUser.id)")
-        print("Nombre: \(registeredUser.name)")
-        print("Correo: \(registeredUser.email)")
-        await MainActor.run {
-          self.coordinator?.userDidSingUpSuccessfully(userID: registeredUser.id)
-        }
-  
-      } catch {
-        print("Error al registrar cliente: \(error.localizedDescription)")
-        await MainActor.run {
-          let alert = Utilities.creatingAlerts(style: .default,
-                                               titleAction: "Entendido",
-                                               titleAlert: "Error en el registro",
-                                               message: error.localizedDescription,
-                                               preferredStyle: .alert)
-          self.present(alert, animated: true)
-        }
-      }
-    }
+      isRegistering = false
+
+      view.isUserInteractionEnabled = true
+
   }
+  
+    // MARK: - REGISTER CLIENT
+    private func registerClient(credentials: ExtractingCredentialsModel, userType: UserType) {
+
+        guard !isRegistering else {
+            return
+        }
+
+        let sexValue: String?
+
+        switch credentials.sex {
+
+        case .male:
+
+            sexValue = "male"
+
+        case .female:
+
+            sexValue = "female"
+
+        case .none:
+
+            sexValue = nil
+
+        }
+
+        let newClient = UserRegistrationModel(
+            name: credentials.name,
+            email: credentials.email,
+            password: credentials.password,
+            identityCard: credentials.numberOfDocument,
+            phoneNumber: credentials.mobileNumber,
+            sex: sexValue,
+            accountType: "client"
+        )
+
+        let loginCredentials = LoginRequestModel(
+            email: credentials.email,
+            password: credentials.password
+        )
+
+        view.endEditing(true)
+
+        isRegistering = true
+
+        view.isUserInteractionEnabled = false
+
+        Task { @MainActor [weak self] in
+
+            guard let self = self else {
+                return
+            }
+
+            // MARK: - REGISTRAR USUARIO
+
+            let registeredUser: UserModel
+
+            do {
+
+                registeredUser = try await APICaller.shared.registerUser(
+                    user: newClient
+                )
+
+                AppPreferences.markAccountAsRegistered()
+
+                print("Cliente registrado correctamente")
+                print("ID: \(registeredUser.id)")
+
+            } catch {
+              
+              self.finishRegistration()
+              
+              let alert = Utilities.creatingAlerts(
+                    style: .default,
+                    titleAction: "Entendido",
+                    titleAlert: "Error en el registro",
+                    message: error.localizedDescription,
+                    preferredStyle: .alert
+              )
+
+                self.present(alert, animated: true)
+
+                return
+
+            }
+
+            // MARK: - AUTENTICACIÓN AUTOMÁTICA
+
+            do {
+
+                let profile = try await APICaller.shared.authenticateRegisteredUser(
+                    user: registeredUser,
+                    credentials: loginCredentials
+                )
+
+                self.clientsSignUpView.passwordTextField.text = nil
+
+                print("Cliente autenticado correctamente")
+                print("ID activo: \(profile.user.id)")
+
+              self.finishRegistration()
+              
+              self.coordinator?.userDidSingUpSuccessfully(userID: profile.user.id)
+
+            } catch {
+              
+              SessionManager.shared.logout()
+
+              self.clientsSignUpView.passwordTextField.text = nil
+              self.finishRegistration()
+              self.showRegistrationLoginAlert()
+
+            }
+
+        }
+
+    }
+
+    // MARK: - REGISTRO EXITOSO SIN AUTENTICACIÓN
+
+    private func showRegistrationLoginAlert() {
+
+        let alert = UIAlertController(
+            title: "Registro exitoso",
+            message: """
+            Tu cuenta fue creada correctamente, pero no fue posible iniciar sesión automáticamente. Ingresa con tu correo y contraseña.
+            """,
+            preferredStyle: .alert
+        )
+
+        alert.addAction(
+            UIAlertAction(
+                title: "Iniciar sesión",
+                style: .default
+            ) { [weak self] _ in
+
+                self?.coordinator?.registrationRequiresLogin()
+
+            }
+        )
+
+        present(alert, animated: true)
+
+    }
+
 }
 
 //MARK: - TEXTVIEW DELEGATE

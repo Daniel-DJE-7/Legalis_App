@@ -22,8 +22,8 @@ class MyAccountClientCoordinator: Coordinator {
     ) {
 
         self.navigationController = navigationController
-        self.userID = userID
 
+        self.userID = userID
     }
 
     // MARK: - START
@@ -36,13 +36,11 @@ class MyAccountClientCoordinator: Coordinator {
             print("No se encontró la pantalla de perfil")
 
             return
-
         }
 
         myAccountVC.coordinator = self
 
         myAccountVC.configure(userID: userID)
-
     }
 
     // MARK: - CAMBIAR PERFIL
@@ -52,7 +50,21 @@ class MyAccountClientCoordinator: Coordinator {
         parentCoordinator?
             .parentCoordinator?
             .switchProfile(userId: userId)
+    }
 
+    // MARK: - CREAR SEGUNDO PERFIL
+
+    func createProfile(
+        accountType: String,
+        from viewController: UIViewController
+    ) {
+
+        parentCoordinator?
+            .parentCoordinator?
+            .confirmSecondaryProfileCreation(
+                accountType: accountType,
+                from: viewController
+            )
     }
 
     // MARK: - CERRAR SESIÓN GLOBAL
@@ -62,7 +74,5 @@ class MyAccountClientCoordinator: Coordinator {
         parentCoordinator?
             .parentCoordinator?
             .logout()
-
     }
-
 }
