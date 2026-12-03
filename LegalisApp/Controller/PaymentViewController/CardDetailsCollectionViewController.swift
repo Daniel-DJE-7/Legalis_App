@@ -261,10 +261,27 @@ extension CardDetailsCollectionViewController: UICollectionViewDelegateFlowLayou
 }
 
 extension CardDetailsCollectionViewController: ContinueButtonCollectionViewCellDelegate {
-  
-  func onContinueBtnTapped() {
-    coordinator?.goToPayWithYourCardNowSuccessfull()
-  }
-  
-  
+
+    func onContinueBtnTapped() {
+
+        // TODO: Integrar pasarela de pagos Nuvei.
+        // Navegar únicamente cuando el pago sea aprobado.
+
+        // coordinator?.goToPayWithYourCardNowSuccessfull()
+
+        let alert = UIAlertController(
+            title: "Pago con tarjeta",
+            message: "El pago con tarjeta todavía no está disponible. Por ahora puedes utilizar el pago presencial.",
+            preferredStyle: .alert
+        )
+
+        alert.addAction(
+            UIAlertAction(
+                title: "Aceptar",
+                style: .default
+            )
+        )
+
+        present(alert, animated: true)
+    }
 }

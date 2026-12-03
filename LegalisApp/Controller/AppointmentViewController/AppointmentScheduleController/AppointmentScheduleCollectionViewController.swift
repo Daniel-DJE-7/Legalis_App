@@ -20,7 +20,6 @@ class AppointmentScheduleCollectionViewController: CoreCollectionViewController 
   var selectedDate: DateComponents?
   
   var lawyerId: Int = 0
-  var clientId: Int?
 
   private var isCreatingAppointment = false
 
@@ -590,119 +589,222 @@ extension AppointmentScheduleCollectionViewController: ModalityCollectionViewCel
 
 
 // MARK: - Registrar cita y continuar al pago
+
 extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionViewCellDelegate {
 
     func onContinueBtnTapped() {
 
         // Evitar solicitudes simultáneas
+
         guard !isCreatingAppointment else {
             return
         }
 
+        // Comprobar que existe un cliente autenticado
+
+        guard let clientId = SessionManager.shared.clientId else {
+
+            showScheduleError(
+                "Debes iniciar sesión con un perfil cliente."
+            )
+
+            return
+        }
+
         guard let coordinator = coordinator else {
-            showScheduleError("No se encontró el coordinador.")
+
+            showScheduleError(
+                "No se encontró el coordinador."
+            )
+
             return
         }
 
-        // Si la cita ya fue creada, volver al resumen sin registrar una segunda cita.
+        // Reutilizar una cita previamente registrada
+
         if let appointment = registeredAppointment {
+
+            guard appointment.idClient == clientId else {
+
+                showScheduleError(
+                    "La cita no pertenece al perfil activo."
+                )
+
+                return
+            }
+
             coordinator.didCreateAppointment(appointment)
+
             return
         }
 
-        guard !isLoadingSchedules, !isLoadingAvailability else {
-            showScheduleError( "Espera a que termine la consulta de disponibilidad.")
+        // Comprobar consultas pendientes
+
+        guard !isLoadingSchedules,
+              !isLoadingAvailability else {
+
+            showScheduleError(
+                "Espera a que termine la consulta de disponibilidad."
+            )
+
             return
         }
+
+        // Validar abogado
 
         guard lawyerId > 0 else {
-            showScheduleError("No se encontró el abogado.")
+
+            showScheduleError(
+                "No se encontró el abogado."
+            )
+
             return
         }
 
-        guard let clientId = clientId, clientId > 0 else {
-            showScheduleError("No se encontró el identificador del cliente.")
-            return
-        }
+        // Validar fecha
 
         guard selectedDate != nil else {
-            showScheduleError("Selecciona una fecha.")
+
+            showScheduleError(
+                "Selecciona una fecha."
+            )
+
             return
         }
+
+        // Validar hora
 
         guard let slot = selectedSlot else {
-            showScheduleError("Selecciona una hora disponible.")
+
+            showScheduleError(
+                "Selecciona una hora disponible."
+            )
+
             return
         }
+
+        // Comprobar que la hora no haya pasado
 
         guard slot.startTime > Date() else {
-            selectedSlot = nil
-            collectionView.reloadSections(IndexSet(integer: SectionTypeAppointment.hours.rawValue))
 
-            showScheduleError("La hora seleccionada ya no está disponible.")
+            selectedSlot = nil
+
+            collectionView.reloadSections(
+                IndexSet(
+                    integer: SectionTypeAppointment.hours.rawValue
+                )
+            )
+
+            showScheduleError(
+                "La hora seleccionada ya no está disponible."
+            )
+
             return
         }
+
+        // Validar modalidad
 
         guard let modality = selectedModality else {
-            showScheduleError("Selecciona una modalidad.")
+
+            showScheduleError(
+                "Selecciona una modalidad."
+            )
+
             return
         }
 
-        // Construir la solicitud para FastAPI
+        // Construir solicitud sin enviar el ID del cliente
 
         let appointment = AppointmentCreateModel(
             startTime: slot.startTime,
             durationHours: 1,
             modality: modality.rawValue,
-            idLawyer: lawyerId,
-            idClient: clientId
+            idLawyer: lawyerId
         )
+
+        let sessionIdentifier = SessionManager.shared.sessionIdentifier
+
+        // Bloquear temporalmente la navegación
 
         isCreatingAppointment = true
 
         navigationItem.hidesBackButton = true
 
-        navigationController?.interactivePopGestureRecognizer?.isEnabled = false
+        navigationController?
+            .interactivePopGestureRecognizer?
+            .isEnabled = false
 
-      // Registrar la cita en PostgreSQL
-      Task { @MainActor [weak self] in
+        // Registrar cita en FastAPI
 
-          guard let self = self else {
-              return
-          }
+        Task { @MainActor [weak self] in
 
-          do {
+            guard let self = self else {
 
-              let response = try await APICaller.shared.createAppointment(
-                  appointment: appointment
-              )
+                return
+            }
 
-              // Conservar la cita para evitar duplicados
-              self.registeredAppointment = response
+            do {
 
-              print("Cita registrada:", response.idAppointment)
-              print("Precio total:", response.price)
-              print("Estado:", response.appointmentStatus)
+                let response = try await APICaller.shared
+                    .createAppointment(
+                        appointment: appointment
+                    )
 
-              // Restablecer la interfaz
-              self.finishCreatingAppointment()
+                self.finishCreatingAppointment()
 
-              // Guardar la cita y abrir el resumen de pago
-              coordinator.didCreateAppointment(response)
+                // Comprobar que la sesión continúa vigente
 
-          } catch {
+                guard SessionManager.shared.sessionIdentifier ==
+                        sessionIdentifier,
+                      SessionManager.shared.clientId == clientId else {
 
-              // Restablecer la interfaz si ocurre un error
-              self.finishCreatingAppointment()
+                    return
+                }
 
-              self.showScheduleError(
-                  error.localizedDescription
-              )
+                // Validar propiedad de la cita recibida
 
-          }
+                guard response.idClient == clientId,
+                      response.idLawyer == self.lawyerId else {
 
-      }
+                    throw APIError.invalidResponse
+                }
 
+                // Conservar la cita registrada
+
+                self.registeredAppointment = response
+
+                print("Cita registrada:", response.idAppointment)
+
+                print("Cliente:", response.idClient)
+
+                print("Abogado:", response.idLawyer)
+
+                print("Precio total:", response.price)
+
+                print("Estado:", response.appointmentStatus)
+
+                // Continuar al resumen de pago
+
+                coordinator.didCreateAppointment(response)
+
+            } catch {
+
+                self.finishCreatingAppointment()
+
+                // No mostrar errores de una sesión anterior
+
+                guard SessionManager.shared.sessionIdentifier ==
+                        sessionIdentifier,
+                      SessionManager.shared.clientId == clientId,
+                      self.viewIfLoaded?.window != nil else {
+
+                    return
+                }
+
+                self.showScheduleError(
+                    error.localizedDescription
+                )
+            }
+        }
     }
-
 }

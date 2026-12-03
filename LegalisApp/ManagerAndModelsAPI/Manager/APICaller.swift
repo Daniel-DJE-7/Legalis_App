@@ -7,662 +7,678 @@
 
 import Foundation
 
+// MARK: - ERRORES DE LA API
+
 enum APIError: LocalizedError {
-  
-  case invalidURL
-  case invalidResponse
-  case serverError(Int)
-  case decodingError
-  case networkError
-  
-  var errorDescription: String? {
-    
-    switch self {
-      case .invalidURL:
-        return "La dirrección de la API no es valida"
-      
-      case .invalidResponse:
-        return "La respuesta del servidor no es válida."
 
-      case .serverError(let code):
-        return "Error del servidor. Código: \(code)"
-      
-      case .decodingError:
-        return "No se pudieron interpretar los datos recibidos."
-      
-      case .networkError:
-        return "No fue posible conectar con el servidor."
+    case invalidURL
+    case invalidResponse
+    case serverError(Int)
+    case decodingError
+    case networkError
+    case encodingError
+    case sessionExpired
+    case sessionChanged
+    case unauthorizedRole
+
+    var errorDescription: String? {
+
+        switch self {
+
+        case .invalidURL:
+            return "La dirección de la API no es válida."
+
+        case .invalidResponse:
+            return "La respuesta del servidor no es válida."
+
+        case .serverError(let code):
+            return "Error del servidor. Código: \(code)"
+
+        case .decodingError:
+            return "No se pudieron interpretar los datos recibidos."
+
+        case .networkError:
+            return "No fue posible conectar con el servidor."
+
+        case .encodingError:
+            return "No fue posible preparar los datos de la solicitud."
+
+        case .sessionExpired:
+            return "Tu sesión ha expirado. Debes iniciar sesión nuevamente."
+
+        case .sessionChanged:
+            return "El perfil o la sesión activa ha cambiado."
+
+        case .unauthorizedRole:
+            return "El perfil activo no tiene permiso para realizar esta operación."
+        }
     }
-  }
 }
 
+// MARK: - NOTIFICACIONES DE AUTENTICACIÓN
+
+extension Notification.Name {
+
+    static let legalisSessionExpired = Notification.Name(
+        "legalisSessionExpired"
+    )
+}
+
+// MARK: - APICALLER
+
+@MainActor
 final class APICaller {
-  
-  static let shared = APICaller()//Permite acceder a una única instancia de APICaller.
-  
-  private init() {}
-  
-  // MARK: - INICIAR SESIÓN
-  func login(credentials: LoginRequestModel) async throws -> LoginResponseModel {
 
-      guard let url = URL(string: APIEndopoint.login) else {
-          throw APIError.invalidURL
-      }
+    static let shared = APICaller()
 
-      var request = URLRequest(url: url)
+    private init() {}
 
-      request.httpMethod = "POST"
+    // MARK: - MÉTODOS HTTP
 
-      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    private enum HTTPMethod: String {
 
-      do {
-
-          // Convertir las credenciales a JSON
-
-          let encoder = JSONEncoder()
-
-          encoder.keyEncodingStrategy = .convertToSnakeCase
-
-          request.httpBody = try encoder.encode(credentials)
-
-          // Enviar la petición a FastAPI
-
-          let (data, response) = try await URLSession.shared.data(
-              for: request
-          )
-
-          guard let httpResponse = response as? HTTPURLResponse else {
-              throw APIError.invalidResponse
-          }
-
-          // Validar la respuesta del servidor
-
-          guard httpResponse.statusCode == 200 else {
-
-              if let errorResponse = try? JSONDecoder().decode(
-                  LoginAPIErrorResponse.self,
-                  from: data
-              ) {
-
-                  throw NSError(
-                      domain: "LegalisApp.Login",
-                      code: httpResponse.statusCode,
-                      userInfo: [
-                          NSLocalizedDescriptionKey: errorResponse.detail
-                      ]
-                  )
-              }
-
-              throw APIError.serverError(httpResponse.statusCode)
-          }
-
-          // Convertir la respuesta a un modelo Swift
-
-          let decoder = JSONDecoder()
-
-          decoder.keyDecodingStrategy = .convertFromSnakeCase
-
-          return try decoder.decode(
-              LoginResponseModel.self,
-              from: data
-          )
-
-      } catch let error as APIError {
-
-          throw error
-
-      } catch is DecodingError {
-
-          throw APIError.decodingError
-
-      } catch is EncodingError {
-
-          throw APIError.decodingError
-
-      } catch is URLError {
-
-          throw APIError.networkError
-
-      } catch {
-
-          throw error
-      }
-  }
-  
-  
-  func getUser() async throws -> [UserModel] {//async throws Permite ejecutar solicitudes asíncronas y manejar errores.
-    
-    guard let url = URL(string: APIEndopoint.users) else {
-      throw APIError.invalidURL
+        case get = "GET"
+        case post = "POST"
+        case patch = "PATCH"
+        case put = "PUT"
+        case delete = "DELETE"
     }
-    
-    var request = URLRequest(url: url)
-    request.httpMethod = "GET"
-    
-    do {
-      let (data, response) = try await URLSession.shared.data(for: request)
-      
-      guard let httpResponse = response as? HTTPURLResponse else {
-        throw APIError.invalidResponse
-      }
-      
-      guard (200...299).contains(httpResponse.statusCode) else {
-        throw APIError.serverError(httpResponse.statusCode)
-      }
-      
-      let decoder = JSONDecoder()//Convierte JSON en modelos Swift
-      decoder.keyDecodingStrategy = .convertFromSnakeCase//Convierte identity_card en identityCard
-      
-      return try decoder.decode([UserModel].self, from: data)
-      
-    } catch let error as APIError {
-      throw error
-    } catch let error as DecodingError {
-      print("Error de decodificación: \(error)")
-      throw APIError.decodingError
-    } catch {
-      print("Error de conexión: \(error)")
-      throw APIError.networkError
+
+    // MARK: - CODIFICADOR JSON
+
+    private func makeEncoder() -> JSONEncoder {
+
+        let encoder = JSONEncoder()
+
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.dateEncodingStrategy = .iso8601
+
+        return encoder
     }
-    
-  }
-  
-  
-  //MARK: - REGISTRAR USUARIO
-  func registerUser(user: UserRegistrationModel) async throws -> UserModel {
-    
-    guard let url = URL(string: APIEndopoint.users) else {
-      throw APIError.invalidURL
+
+    // MARK: - DECODIFICADOR JSON
+
+    private func makeDecoder() -> JSONDecoder {
+
+        let decoder = JSONDecoder()
+
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+
+        decoder.dateDecodingStrategy = .custom { decoder in
+
+            let container = try decoder.singleValueContainer()
+
+            let value = try container.decode(String.self)
+
+            let formatter = ISO8601DateFormatter()
+
+            formatter.formatOptions = [
+                .withInternetDateTime,
+                .withFractionalSeconds
+            ]
+
+            if let date = formatter.date(from: value) {
+                return date
+            }
+
+            formatter.formatOptions = [
+                .withInternetDateTime
+            ]
+
+            if let date = formatter.date(from: value) {
+                return date
+            }
+
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Fecha inválida: \(value)"
+            )
+        }
+
+        return decoder
     }
-    
-    var request = URLRequest(url: url)
-    request.httpMethod = "POST"
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    
-    do {
-      // Convertir el modelo Swift a JSON
-      let encoder = JSONEncoder()
-      encoder.keyEncodingStrategy = .convertToSnakeCase
-      request.httpBody = try encoder.encode(user)
-      
-      // Enviar la petición al backend
-      let (data, response) = try await URLSession.shared.data(for: request)
-      
-      guard let httpResponse = response as? HTTPURLResponse else {
-        throw APIError.invalidResponse
-      }
-      
-      // Comprobar la respuesta del servidor
-      guard (200...299).contains(httpResponse.statusCode) else {
-        print("Error del servidor:")
-        print(String(data: data, encoding: .utf8) ?? "Sin información")
-        throw APIError.serverError(httpResponse.statusCode)
-      }
-      
-      // Convertir la respuesta JSON a UserModel
-      let decoder = JSONDecoder()
-      decoder.keyDecodingStrategy = .convertFromSnakeCase
-      
-      return try decoder.decode(UserModel.self, from: data)
-      
-    } catch let error as APIError {
-      throw error
-    } catch let error as EncodingError {
-      print("Error al convertir los datos: \(error)")
-      throw APIError.decodingError
-    } catch let error as DecodingError {
-      print("Error al interpretar la respuesta: \(error)")
-      throw APIError.decodingError
-    } catch {
-      print("Error de conexión: \(error)")
-      throw APIError.networkError
+
+    // MARK: - CODIFICAR CUERPO DE LA SOLICITUD
+
+    private func encodeBody<T: Encodable>(
+        _ body: T
+    ) throws -> Data {
+
+        do {
+
+            return try makeEncoder().encode(body)
+
+        } catch {
+
+            throw APIError.encodingError
+        }
     }
-    
-  }
-  
-  // MARK: - AUTENTICACIÓN DESPUÉS DEL REGISTRO
-  @MainActor
-  func authenticateRegisteredUser(user: UserModel,
-                                  credentials: LoginRequestModel) async throws -> AuthenticatedProfileModel {
 
-      let response = try await login(credentials: credentials)
+    // MARK: - PETICIÓN HTTP CENTRALIZADA
 
-      guard response.primaryUserId == user.id,
-            response.primaryAccountType == user.accountType else {
+    private func performRequest<T: Decodable>(
+        endpoint: String,
+        method: HTTPMethod,
+        body: Data? = nil,
+        requiresAuthentication: Bool = true,
+        requiredRole: String? = nil,
+        expectedStatusCode: Int? = nil,
+        errorDomain: String = "LegalisApp.API",
+        responseType: T.Type
+    ) async throws -> T {
 
-          throw APIError.invalidResponse
+        guard let url = URL(string: endpoint) else {
 
-      }
+            throw APIError.invalidURL
+        }
 
-      SessionManager.shared.startSession(with: response)
+        var request = URLRequest(url: url)
 
-      guard let profile = SessionManager.shared.activeProfile,
-            profile.user.id == user.id else {
+        request.httpMethod = method.rawValue
 
-          SessionManager.shared.logout()
+        request.setValue(
+            "application/json",
+            forHTTPHeaderField: "Accept"
+        )
 
-          throw APIError.invalidResponse
+        if let body = body {
 
-      }
+            request.setValue(
+                "application/json",
+                forHTTPHeaderField: "Content-Type"
+            )
 
-      return profile
+            request.httpBody = body
+        }
 
-  }
-  
-  // MARK: - CREAR SEGUNDO PERFIL
+        let session = SessionManager.shared
 
-  func createSecondaryProfile(accountType: String, accessToken: String) async throws -> AuthenticatedProfileModel {
+        var requestSessionIdentifier: UUID?
 
-      guard let url = URL(
-          string: APIEndopoint.createProfile
-      ) else {
-          throw APIError.invalidURL
-      }
+        var requestUserId: Int?
 
-      var request = URLRequest(url: url)
+        // Agregar JWT únicamente a las peticiones protegidas
 
-      request.httpMethod = "POST"
+        if requiresAuthentication {
 
-      request.setValue(
-          "application/json",
-          forHTTPHeaderField: "Content-Type"
-      )
+            guard session.isAuthenticated,
+                  let accessToken = session.accessToken,
+                  !accessToken.isEmpty,
+                  let currentUser = session.currentUser else {
 
-      request.setValue(
-          "Bearer \(accessToken)",
-          forHTTPHeaderField: "Authorization"
-      )
+                throw APIError.sessionExpired
+            }
 
-      let profileData = SecondaryProfileCreateModel(
-          accountType: accountType
-      )
+            if let requiredRole = requiredRole,
+               currentUser.accountType != requiredRole {
 
-      do {
+                throw APIError.unauthorizedRole
+            }
 
-          // Convertir los datos a JSON
+            requestSessionIdentifier = session.sessionIdentifier
 
-          let encoder = JSONEncoder()
+            requestUserId = currentUser.id
 
-          encoder.keyEncodingStrategy = .convertToSnakeCase
+            request.setValue(
+                "Bearer \(accessToken)",
+                forHTTPHeaderField: "Authorization"
+            )
+        }
 
-          request.httpBody = try encoder.encode(profileData)
+        do {
 
-          // Enviar la petición al backend
+            let (data, response) = try await URLSession.shared.data(
+                for: request
+            )
 
-          let (data, response) = try await URLSession.shared.data(
-              for: request
-          )
+            guard let httpResponse = response as? HTTPURLResponse else {
 
-          guard let httpResponse = response as? HTTPURLResponse else {
+                throw APIError.invalidResponse
+            }
 
-              throw APIError.invalidResponse
-          }
+            // Ignorar respuestas pertenecientes a otra sesión
+            // o a un perfil que ya no está activo.
 
-          // Validar la respuesta del servidor
+            if requiresAuthentication {
 
-          guard httpResponse.statusCode == 201 else {
+                guard session.sessionIdentifier ==
+                        requestSessionIdentifier,
+                      session.currentUser?.id ==
+                        requestUserId else {
 
-              if let errorResponse = try? JSONDecoder().decode(
-                  LoginAPIErrorResponse.self,
-                  from: data
-              ) {
+                    throw APIError.sessionChanged
+                }
+            }
 
-                  throw NSError(
-                      domain: "LegalisApp.Profiles",
-                      code: httpResponse.statusCode,
-                      userInfo: [
-                          NSLocalizedDescriptionKey: errorResponse.detail
-                      ]
-                  )
-              }
+            // Gestionar expiración del JWT
 
-              throw APIError.serverError(
-                  httpResponse.statusCode
-              )
-          }
+            if httpResponse.statusCode == 401,
+               requiresAuthentication {
 
-          // Decodificar el nuevo perfil autenticado
+                // Invalidar inmediatamente todos los perfiles.
 
-          let decoder = JSONDecoder()
+                session.logout()
 
-          decoder.keyDecodingStrategy = .convertFromSnakeCase
+                // Notificar al AppCoordinator.
 
-          return try decoder.decode(
-              AuthenticatedProfileModel.self,
-              from: data
-          )
+                NotificationCenter.default.post(
+                    name: .legalisSessionExpired,
+                    object: nil
+                )
 
-      } catch let error as APIError {
+                throw APIError.sessionExpired
+            }
 
-          throw error
+            // Validar código HTTP
 
-      } catch is DecodingError {
+            let isSuccessful: Bool
 
-          throw APIError.decodingError
+            if let expectedStatusCode = expectedStatusCode {
 
-      } catch is EncodingError {
+                isSuccessful = (
+                    httpResponse.statusCode == expectedStatusCode
+                )
 
-          throw APIError.decodingError
+            } else {
 
-      } catch is URLError {
+                isSuccessful = (
+                    200...299
+                ).contains(httpResponse.statusCode)
+            }
 
-          throw APIError.networkError
+            guard isSuccessful else {
 
-      } catch {
+                let message = extractServerError(from: data)
 
-          throw error
-      }
-  }
-  
-  
-  // MARK: - REGISTRAR PAGO
-  func registerPayment(payment: PaymentCreateModel) async throws -> PaymentResponseModel {
+                if let message = message {
 
-      guard let url = URL(string: APIEndopoint.payments) else {
-          throw APIError.invalidURL
-      }
+                    throw NSError(
+                        domain: errorDomain,
+                        code: httpResponse.statusCode,
+                        userInfo: [
+                            NSLocalizedDescriptionKey: message
+                        ]
+                    )
+                }
 
-      var request = URLRequest(url: url)
-      request.httpMethod = "POST"
-      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                throw APIError.serverError(
+                    httpResponse.statusCode
+                )
+            }
 
-      do {
-          let encoder = JSONEncoder()
-          encoder.keyEncodingStrategy = .convertToSnakeCase
+            // Decodificar respuesta
 
-          request.httpBody = try encoder.encode(payment)
+            return try makeDecoder().decode(
+                responseType,
+                from: data
+            )
 
-          let (data, response) = try await URLSession.shared.data(for: request)
+        } catch let error as APIError {
 
-          guard let httpResponse = response as? HTTPURLResponse else {
-              throw APIError.invalidResponse
-          }
+            throw error
 
-          guard httpResponse.statusCode == 201 else {
-              print("Error del servidor:", String(data: data, encoding: .utf8) ?? "")
+        } catch is DecodingError {
 
-              throw APIError.serverError(httpResponse.statusCode)
-          }
+            throw APIError.decodingError
 
-          let decoder = JSONDecoder()
-          decoder.keyDecodingStrategy = .convertFromSnakeCase
+        } catch let error as URLError {
 
-          return try decoder.decode(PaymentResponseModel.self, from: data)
+            if error.code == .cancelled {
 
-      } catch let error as APIError {
-          throw error
+                throw CancellationError()
+            }
 
-      } catch let error as DecodingError {
-          print("Error de decodificación: \(error)")
-          throw APIError.decodingError
+            throw APIError.networkError
 
-      } catch let error as EncodingError {
-          print("Error de codificación: \(error)")
-          throw APIError.decodingError
+        } catch {
 
-      } catch {
-          print("Error de conexión: \(error)")
-          throw APIError.networkError
-      }
-  }
-  
-  // MARK: - DISPONIBILIDAD DEL ABOGADO
-  func getLawyerAvailability(lawyerId: Int, date: String) async throws -> LawyerAvailabilityModel {
+            throw error
+        }
+    }
 
-      guard let url = URL(
-          string: APIEndopoint.lawyerAvailability(lawyerId: lawyerId,date: date)
-      ) else {
-          throw APIError.invalidURL
-      }
+    // MARK: - EXTRAER ERRORES DE FASTAPI
 
-      do {
-          let (data, response) = try await URLSession.shared.data(
-              from: url
-          )
+    private func extractServerError(
+        from data: Data
+    ) -> String? {
 
-          guard let httpResponse = response as? HTTPURLResponse else {
-              throw APIError.invalidResponse
-          }
+        guard let json = try? JSONSerialization.jsonObject(
+            with: data
+        ) as? [String: Any] else {
 
-          guard (200...299).contains(httpResponse.statusCode) else {
-              throw APIError.serverError(httpResponse.statusCode)
-          }
+            return nil
+        }
 
-          let decoder = JSONDecoder()
-          decoder.keyDecodingStrategy = .convertFromSnakeCase
-          decoder.dateDecodingStrategy = .iso8601
+        // Errores HTTPException
 
-          return try decoder.decode(
-              LawyerAvailabilityModel.self,
-              from: data
-          )
+        if let detail = json["detail"] as? String {
 
-      } catch let error as APIError {
-          throw error
-      } catch let error as DecodingError {
-          print("Error decodificando disponibilidad: \(error)")
-          throw APIError.decodingError
-      } catch {
-          print("Error consultando disponibilidad: \(error)")
-          throw APIError.networkError
-      }
-  }
-  
-  // MARK: - HORARIOS SEMANALES DEL ABOGADO
-  func getLawyerSchedules(lawyerId: Int) async throws -> [LawyerScheduleModel] {
+            return detail
+        }
 
-      guard let url = URL(string: APIEndopoint.lawyerSchedules(lawyerId: lawyerId)) else {
-          throw APIError.invalidURL
-      }
+        // Errores de validación de Pydantic
 
-      do {
-          let (data, response) = try await URLSession.shared.data(from: url)
+        if let details = json["detail"] as? [[String: Any]] {
 
-          guard let httpResponse = response as? HTTPURLResponse else {
-              throw APIError.invalidResponse
-          }
+            let messages = details.compactMap { item -> String? in
 
-          guard (200...299).contains(httpResponse.statusCode) else {
-              throw APIError.serverError(httpResponse.statusCode)
-          }
+                guard let message = item["msg"] as? String else {
 
-          let decoder = JSONDecoder()
-          decoder.keyDecodingStrategy = .convertFromSnakeCase
+                    return nil
+                }
 
-          return try decoder.decode(
-              [LawyerScheduleModel].self,
-              from: data
-          )
+                let location = (
+                    item["loc"] as? [Any] ?? []
+                )
+                .map { String(describing: $0) }
+                .filter { $0 != "body" }
+                .joined(separator: ".")
 
-      } catch let error as APIError {
-          throw error
+                return location.isEmpty
+                    ? message
+                    : "\(location): \(message)"
+            }
 
-      } catch let error as DecodingError {
-          print("Error decodificando horarios: \(error)")
-          throw APIError.decodingError
+            return messages.isEmpty
+                ? nil
+                : messages.joined(separator: "\n")
+        }
 
-      } catch {
-          print("Error consultando horarios: \(error)")
-          throw APIError.networkError
-      }
-  }
-  
-  
-// MARK: - CONSULTAR TODOS LOS ABOGADOS
-  func getLawyers() async throws -> [LawyerResponseModel] {
+        return nil
+    }
 
-      guard let url = URL(string: APIEndopoint.lawyers) else {
-          throw APIError.invalidURL
-      }
+    // ==========================================
+    // AUTENTICACIÓN Y USUARIOS
+    // ==========================================
 
-      do {
+    // MARK: - INICIAR SESIÓN
 
-          let (data, response) = try await URLSession.shared.data(
-              from: url
-          )
+    func login(
+        credentials: LoginRequestModel
+    ) async throws -> LoginResponseModel {
 
-          guard let httpResponse = response as? HTTPURLResponse else {
-              throw APIError.invalidResponse
-          }
+        try await performRequest(
+            endpoint: APIEndopoint.login,
+            method: .post,
+            body: try encodeBody(credentials),
+            requiresAuthentication: false,
+            expectedStatusCode: 200,
+            errorDomain: "LegalisApp.Login",
+            responseType: LoginResponseModel.self
+        )
+    }
 
-          guard (200...299).contains(httpResponse.statusCode) else {
+    // MARK: - REGISTRAR USUARIO
 
-              print(
-                  "Error del servidor:",
-                  String(data: data, encoding: .utf8) ?? ""
-              )
+    func registerUser(
+        user: UserRegistrationModel
+    ) async throws -> UserModel {
 
-              throw APIError.serverError(httpResponse.statusCode)
-          }
+        try await performRequest(
+            endpoint: APIEndopoint.users,
+            method: .post,
+            body: try encodeBody(user),
+            requiresAuthentication: false,
+            expectedStatusCode: 201,
+            errorDomain: "LegalisApp.Registration",
+            responseType: UserModel.self
+        )
+    }
 
-          let decoder = JSONDecoder()
+    // MARK: - CONSULTAR USUARIOS
 
-          decoder.keyDecodingStrategy = .convertFromSnakeCase
+    func getUser() async throws -> [UserModel] {
 
-          return try decoder.decode(
-              [LawyerResponseModel].self,
-              from: data
-          )
+        try await performRequest(
+            endpoint: APIEndopoint.users,
+            method: .get,
+            requiresAuthentication: true,
+            responseType: [UserModel].self
+        )
+    }
 
-      } catch let error as APIError {
+    // MARK: - AUTENTICACIÓN DESPUÉS DEL REGISTRO
 
-          throw error
+    func authenticateRegisteredUser(
+        user: UserModel,
+        credentials: LoginRequestModel
+    ) async throws -> AuthenticatedProfileModel {
 
-      } catch let error as DecodingError {
+        let response = try await login(
+            credentials: credentials
+        )
 
-          print("Error decodificando abogados:", error)
+        guard response.primaryUserId == user.id,
+              response.primaryAccountType == user.accountType else {
 
-          throw APIError.decodingError
+            throw APIError.invalidResponse
+        }
 
-      } catch {
+        SessionManager.shared.startSession(
+            with: response
+        )
 
-          print("Error consultando abogados:", error)
+        guard let profile = SessionManager.shared.activeProfile,
+              profile.user.id == user.id else {
 
-          throw APIError.networkError
+            SessionManager.shared.logout()
 
-      }
-  }
+            throw APIError.invalidResponse
+        }
 
-  // MARK: - CREAR CITA
+        return profile
+    }
 
-  func createAppointment(appointment: AppointmentCreateModel) async throws -> AppointmentResponseModel {
+    // MARK: - CREAR SEGUNDO PERFIL
 
-      guard let url = URL( string: APIEndopoint.appointments) else {
-          throw APIError.invalidURL
-      }
+    func createSecondaryProfile(
+        accountType: String,
+        accessToken: String
+    ) async throws -> AuthenticatedProfileModel {
 
-      var request = URLRequest(url: url)
+        // Conservar la firma existente y verificar que el token
+        // recibido corresponde al perfil activo.
 
-      request.httpMethod = "POST"
+        guard accessToken == SessionManager.shared.accessToken else {
 
-      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            throw APIError.sessionChanged
+        }
 
-      do {
+        let profileData = SecondaryProfileCreateModel(
+            accountType: accountType
+        )
 
-          // Convertir los datos de Swift al formato de FastAPI
-          let encoder = JSONEncoder()
+        return try await performRequest(
+            endpoint: APIEndopoint.createProfile,
+            method: .post,
+            body: try encodeBody(profileData),
+            expectedStatusCode: 201,
+            errorDomain: "LegalisApp.Profiles",
+            responseType: AuthenticatedProfileModel.self
+        )
+    }
 
-          encoder.keyEncodingStrategy = .convertToSnakeCase
-          encoder.dateEncodingStrategy = .iso8601
+    // ==========================================
+    // ABOGADOS Y DISPONIBILIDAD
+    // ==========================================
 
-          request.httpBody = try encoder.encode(appointment)
+    // MARK: - CONSULTAR ABOGADOS
 
-          let (data, response) = try await URLSession.shared.data(
-              for: request
-          )
+    func getLawyers() async throws -> [LawyerResponseModel] {
 
-          guard let httpResponse = response as? HTTPURLResponse else {
-              throw APIError.invalidResponse
-          }
+        try await performRequest(
+            endpoint: APIEndopoint.lawyers,
+            method: .get,
+            responseType: [LawyerResponseModel].self
+        )
+    }
 
-          guard httpResponse.statusCode == 201 else {
+    // MARK: - HORARIOS SEMANALES
 
-              // Mostrar el motivo real del rechazo de FastAPI
-              if let errorResponse = try? JSONDecoder().decode(
-                  AppointmentAPIErrorResponse.self,
-                  from: data
-              ) {
+    func getLawyerSchedules(
+        lawyerId: Int
+    ) async throws -> [LawyerScheduleModel] {
 
-                  throw NSError(
-                      domain: "LegalisApp.Appointments",
-                      code: httpResponse.statusCode,
-                      userInfo: [
-                          NSLocalizedDescriptionKey: errorResponse.detail
-                      ]
-                  )
+        try await performRequest(
+            endpoint: APIEndopoint.lawyerSchedules(
+                lawyerId: lawyerId
+            ),
+            method: .get,
+            responseType: [LawyerScheduleModel].self
+        )
+    }
 
-              }
+    // MARK: - DISPONIBILIDAD DEL ABOGADO
 
-              throw APIError.serverError(httpResponse.statusCode)
+    func getLawyerAvailability(
+        lawyerId: Int,
+        date: String
+    ) async throws -> LawyerAvailabilityModel {
 
-          }
+        try await performRequest(
+            endpoint: APIEndopoint.lawyerAvailability(
+                lawyerId: lawyerId,
+                date: date
+            ),
+            method: .get,
+            responseType: LawyerAvailabilityModel.self
+        )
+    }
 
-          let decoder = JSONDecoder()
+    // ==========================================
+    // CITAS
+    // ==========================================
 
-          decoder.keyDecodingStrategy = .convertFromSnakeCase
+    // MARK: - CREAR CITA
 
-          // Admitir fechas ISO 8601 con y sin segundos fraccionarios
-          decoder.dateDecodingStrategy = .custom { decoder in
+    func createAppointment(
+        appointment: AppointmentCreateModel
+    ) async throws -> AppointmentResponseModel {
 
-              let container = try decoder.singleValueContainer()
-              let value = try container.decode(String.self)
+        try await performRequest(
+            endpoint: APIEndopoint.appointments,
+            method: .post,
+            body: try encodeBody(appointment),
+            requiredRole: "client",
+            expectedStatusCode: 201,
+            errorDomain: "LegalisApp.Appointments",
+            responseType: AppointmentResponseModel.self
+        )
+    }
 
-              let formatter = ISO8601DateFormatter()
+    // MARK: - CONSULTAR MIS CITAS
 
-              formatter.formatOptions = [
-                  .withInternetDateTime,
-                  .withFractionalSeconds
-              ]
+    func getAppointments() async throws -> [AppointmentResponseModel] {
 
-              if let date = formatter.date(from: value) {
-                  return date
-              }
+        try await performRequest(
+            endpoint: APIEndopoint.appointments,
+            method: .get,
+            expectedStatusCode: 200,
+            errorDomain: "LegalisApp.Appointments",
+            responseType: [AppointmentResponseModel].self
+        )
+    }
 
-              formatter.formatOptions = [.withInternetDateTime]
+    // MARK: - ACTUALIZAR O REAGENDAR CITA
 
-              if let date = formatter.date(from: value) {
-                  return date
-              }
+    func updateAppointment(
+        appointmentId: Int,
+        appointment: AppointmentUpdateModel
+    ) async throws -> AppointmentResponseModel {
 
-              throw DecodingError.dataCorruptedError(
-                  in: container,
-                  debugDescription: "Fecha inválida: \(value)"
-              )
+        try await performRequest(
+            endpoint: APIEndopoint.appointments + "\(appointmentId)",
+            method: .patch,
+            body: try encodeBody(appointment),
+            expectedStatusCode: 200,
+            errorDomain: "LegalisApp.Appointments",
+            responseType: AppointmentResponseModel.self
+        )
+    }
 
-          }
+    // MARK: - CANCELAR CITA
 
-          return try decoder.decode(
-              AppointmentResponseModel.self,
-              from: data
-          )
+    func cancelAppointment(
+        appointmentId: Int
+    ) async throws -> AppointmentResponseModel {
 
-      } catch let error as APIError {
+        let appointment = AppointmentUpdateModel(
+            appointmentStatus: "CANCELLED"
+        )
 
-          throw error
+        return try await updateAppointment(
+            appointmentId: appointmentId,
+            appointment: appointment
+        )
+    }
 
-      } catch let error as DecodingError {
+    // MARK: - FINALIZAR CITA
 
-          print("Error decodificando cita:", error)
+    func concludeAppointment(
+        appointmentId: Int
+    ) async throws -> AppointmentResponseModel {
 
-          throw APIError.decodingError
+        guard SessionManager.shared.lawyerId != nil else {
 
-      } catch {
+            throw APIError.unauthorizedRole
+        }
 
-          print("Error creando cita:", error)
+        let appointment = AppointmentUpdateModel(
+            appointmentStatus: "CONCLUDED"
+        )
 
-          throw error
+        return try await updateAppointment(
+            appointmentId: appointmentId,
+            appointment: appointment
+        )
+    }
 
-      }
+    // ==========================================
+    // PAGOS
+    // ==========================================
 
-  }
-  
-}
+    // MARK: - REGISTRAR PAGO
 
-// MARK: - Mensajes de error de FastAPI
-private struct AppointmentAPIErrorResponse: Decodable {
-    let detail: String
-}
+    func registerPayment(
+        payment: PaymentCreateModel
+    ) async throws -> PaymentResponseModel {
 
-private struct LoginAPIErrorResponse: Decodable {
-    let detail: String
+        try await performRequest(
+            endpoint: APIEndopoint.payments,
+            method: .post,
+            body: try encodeBody(payment),
+            requiredRole: "client",
+            expectedStatusCode: 201,
+            errorDomain: "LegalisApp.Payments",
+            responseType: PaymentResponseModel.self
+        )
+    }
+
+    // MARK: - CONSULTAR MIS PAGOS
+
+    func getPayments() async throws -> [PaymentResponseModel] {
+
+        try await performRequest(
+            endpoint: APIEndopoint.payments,
+            method: .get,
+            expectedStatusCode: 200,
+            errorDomain: "LegalisApp.Payments",
+            responseType: [PaymentResponseModel].self
+        )
+    }
+
+    // MARK: - CONSULTAR PAGO POR ID
+
+    func getPayment(
+        paymentId: Int
+    ) async throws -> PaymentResponseModel {
+
+        try await performRequest(
+            endpoint: APIEndopoint.payments + "\(paymentId)",
+            method: .get,
+            expectedStatusCode: 200,
+            errorDomain: "LegalisApp.Payments",
+            responseType: PaymentResponseModel.self
+        )
+    }
 }

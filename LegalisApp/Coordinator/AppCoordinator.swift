@@ -16,10 +16,21 @@ class AppCoordinator: Coordinator {
 
     private var isCreatingProfile = false
 
-    init(navigationController: UINavigationController?) {
+  init(navigationController: UINavigationController?) {
+      self.navigationController = navigationController
 
-        self.navigationController = navigationController
-    }
+      NotificationCenter.default.addObserver(
+          self,
+          selector: #selector(handleSessionExpired),
+          name: .legalisSessionExpired,
+          object: nil
+      )
+  }
+
+  deinit {
+
+      NotificationCenter.default.removeObserver(self)
+  }
 
     // MARK: - NAVEGACIÓN INICIAL
 
@@ -501,11 +512,55 @@ class AppCoordinator: Coordinator {
             animated: true
         )
     }
+  
+  // MARK: - GESTIONAR SESIÓN EXPIRADA
+
+  @objc private func handleSessionExpired() {
+
+      // No cerrar una nueva sesión iniciada posteriormente.
+
+      guard !SessionManager.shared.isAuthenticated else {
+
+          return
+      }
+
+      // Volver a la pantalla de inicio de sesión.
+
+      logout()
+
+      guard let window = getMainWindow(),
+            let rootController = window.rootViewController else {
+
+          return
+      }
+
+      let alert = UIAlertController(
+          title: "Sesión expirada",
+          message: """
+          Por seguridad, debes iniciar sesión nuevamente \
+          para continuar utilizando Legalis.
+          """,
+          preferredStyle: .alert
+      )
+
+      alert.addAction(
+          UIAlertAction(
+              title: "Entendido",
+              style: .default
+          )
+      )
+
+      rootController.present(
+          alert,
+          animated: true
+      )
+  }
 
     // MARK: - CERRAR SESIÓN
 
     func logout() {
 
+      isCreatingProfile = false
         // Eliminar los perfiles y tokens de la memoria
 
         SessionManager.shared.logout()

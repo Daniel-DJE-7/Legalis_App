@@ -291,81 +291,193 @@ extension PaymentMethodCollectionViewController: UICollectionViewDelegateFlowLay
 }
 
 extension PaymentMethodCollectionViewController: PaymentButtonsCollectionViewCellDelegate {
-  
-  func onVirtualPaymentPressed() {
-    coordinator?.goToFillCardInformationPaymentMethod()
-  }
-  
-  func onPhysicalPaymentPressed() {
-    //coordinator?.
-    registerCashPayment()
-  }
-  
-  @MainActor
-  private func registerCashPayment() {
 
-      guard !isCreatingCashPayment else { return }
+    // MARK: - PAGO VIRTUAL
 
-      guard appointmentId > 0 else {
-          showPaymentError("No se encontró la cita.")
-          return
-      }
+    func onVirtualPaymentPressed() {
+        coordinator?.goToFillCardInformationPaymentMethod()
+    }
 
-      isCreatingCashPayment = true
+    // MARK: - PAGO PRESENCIAL
 
-      let payment = PaymentCreateModel(
-          appointmentId: appointmentId,
-          paymentMethod: "efectivo"
-      )
+    func onPhysicalPaymentPressed() {
+        registerCashPayment()
+    }
 
-      Task { @MainActor [weak self] in
+    // MARK: - REGISTRAR PAGO EN EFECTIVO
 
-          guard let self else { return }
+    @MainActor
+    private func registerCashPayment() {
 
-          do {
-              let response = try await APICaller.shared.registerPayment(
-                  payment: payment
-              )
+        guard !isCreatingCashPayment else {
 
-              self.isCreatingCashPayment = false
+            return
+        }
 
-              guard response.paymentStatus ==
-                      "pendiente de pago presencial" else {
+        guard let clientId = SessionManager.shared.clientId else {
 
-                  self.showPaymentError(
-                      "El servidor devolvió un estado de pago inesperado."
-                  )
-                  return
-              }
+            showPaymentError(
+                "Debes iniciar sesión con un perfil cliente."
+            )
 
-              self.coordinator?.goToPendingCashPayment(
-                  appointmentId: response.appointmentId,
-                  pendingAmount: Int(response.amount)
-              )
+            return
+        }
 
-          } catch {
-              self.isCreatingCashPayment = false
-              self.showPaymentError(error.localizedDescription)
-          }
-      }
-  }
+        guard appointmentId > 0 else {
 
-     private func showPaymentError(_ message: String) {
+            showPaymentError(
+                "No se encontró la cita."
+            )
 
-         let alert = UIAlertController(
-             title: "Pago presencial",
-             message: message,
-             preferredStyle: .alert
-         )
+            return
+        }
 
-         alert.addAction(
-             UIAlertAction(
-                 title: "Aceptar",
-                 style: .default
-             )
-         )
+        let sessionIdentifier = SessionManager.shared.sessionIdentifier
 
-         present(alert, animated: true)
-     }
-  
+        let requestedAppointmentId = appointmentId
+
+        isCreatingCashPayment = true
+
+        view.isUserInteractionEnabled = false
+
+        navigationController?
+            .navigationBar.isUserInteractionEnabled = false
+
+        navigationController?.isModalInPresentation = true
+
+        let payment = PaymentCreateModel(
+            appointmentId: requestedAppointmentId,
+            paymentMethod: PaymentMethod.cash.rawValue
+        )
+
+        Task { @MainActor [weak self] in
+
+            guard let self = self else {
+
+                return
+            }
+
+            do {
+
+                let response = try await APICaller.shared
+                    .registerPayment(
+                        payment: payment
+                    )
+
+                self.finishCashPayment()
+
+                // Comprobar que la sesión no haya cambiado
+
+                guard SessionManager.shared.sessionIdentifier ==
+                        sessionIdentifier,
+                      SessionManager.shared.clientId == clientId else {
+
+                    return
+                }
+
+                // Validar cita asociada al pago
+
+                guard let responseAppointmentId = response.appointmentId,
+                      responseAppointmentId == requestedAppointmentId else {
+
+                    throw APIError.invalidResponse
+                }
+
+                // Validar método de pago
+
+                guard response.paymentMethod ==
+                        PaymentMethod.cash.rawValue else {
+
+                    throw APIError.invalidResponse
+                }
+
+                // Validar estado devuelto por FastAPI
+
+                guard response.paymentStatus ==
+                        PaymentStatus.pendingInPerson.rawValue else {
+
+                    throw APIError.invalidResponse
+                }
+
+                // Validar importe
+
+                guard response.amount > 0,
+                      let pendingAmount = Int(exactly: response.amount) else {
+
+                    throw APIError.invalidResponse
+                }
+
+                print("Pago registrado:", response.idPayment)
+
+                print("Cita asociada:", responseAppointmentId)
+
+                print("Valor pendiente:", pendingAmount)
+
+                print("Estado:", response.paymentStatus)
+
+                // Mostrar información de pago presencial
+
+                self.coordinator?.goToPendingCashPayment(
+                    appointmentId: responseAppointmentId,
+                    pendingAmount: pendingAmount
+                )
+
+            } catch {
+
+                self.finishCashPayment()
+
+                guard SessionManager.shared.sessionIdentifier ==
+                        sessionIdentifier,
+                      SessionManager.shared.clientId == clientId,
+                      self.viewIfLoaded?.window != nil else {
+
+                    return
+                }
+
+                self.showPaymentError(
+                    error.localizedDescription
+                )
+            }
+        }
+    }
+
+    // MARK: - RESTABLECER INTERFAZ
+
+    @MainActor
+    private func finishCashPayment() {
+
+        isCreatingCashPayment = false
+
+        view.isUserInteractionEnabled = true
+
+        navigationController?
+            .navigationBar.isUserInteractionEnabled = true
+
+        navigationController?.isModalInPresentation = false
+    }
+
+    // MARK: - MOSTRAR ERROR
+
+    private func showPaymentError(
+        _ message: String
+    ) {
+
+        let alert = UIAlertController(
+            title: "Pago presencial",
+            message: message,
+            preferredStyle: .alert
+        )
+
+        alert.addAction(
+            UIAlertAction(
+                title: "Aceptar",
+                style: .default
+            )
+        )
+
+        present(
+            alert,
+            animated: true
+        )
+    }
 }

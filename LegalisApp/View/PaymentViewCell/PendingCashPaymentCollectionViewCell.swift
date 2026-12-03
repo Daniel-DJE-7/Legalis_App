@@ -122,13 +122,32 @@ final class PendingCashPaymentCollectionViewCell: UICollectionViewCell {
 
         contentView.addSubview(globalStack)
 
-        NSLayoutConstraint.activate([
-            globalStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 24),
-            globalStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor,constant: 20),
-            globalStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -24),
+      NSLayoutConstraint.activate([
 
-            pendingIcon.heightAnchor.constraint(equalToConstant: 75)
-        ])
+          globalStack.topAnchor.constraint(
+              equalTo: contentView.topAnchor,
+              constant: 24
+          ),
+
+          globalStack.leadingAnchor.constraint(
+              equalTo: contentView.leadingAnchor,
+              constant: 20
+          ),
+
+          globalStack.trailingAnchor.constraint(
+              equalTo: contentView.trailingAnchor,
+              constant: -20
+          ),
+
+          globalStack.bottomAnchor.constraint(
+              equalTo: contentView.bottomAnchor,
+              constant: -24
+          ),
+
+          pendingIcon.heightAnchor.constraint(
+              equalToConstant: 75
+          )
+      ])
     }
 
     func configure(appointmentId: Int, pendingAmount: Int) {

@@ -26,8 +26,6 @@ class BookingCoordinator: Coordinator {
   private var paymentSheetNavigation: UINavigationController?
   
   var appointmentId: Int?
-  // Identificador del cliente durante la sesión
-  var clientId: Int?
   
   // Datos de la cita registrada en PostgreSQL
   private(set) var createdAppointment: AppointmentResponseModel?
@@ -105,19 +103,22 @@ class BookingCoordinator: Coordinator {
   }
   
   // MARK: - Mostrar calendario del abogado
+
   func goToSelectDate(lawyerId: Int) {
+
+      guard SessionManager.shared.clientId != nil else {
+          print("No existe un perfil cliente autenticado.")
+          return
+      }
 
       let scheduleVC = AppointmentScheduleCollectionViewController()
 
       scheduleVC.coordinator = self
       scheduleVC.lawyerId = lawyerId
-      scheduleVC.clientId = clientId
-
       navigationController?.pushViewController(
           scheduleVC,
           animated: true
       )
-
   }
   
   //MARK: - Resumen del pago
@@ -199,7 +200,17 @@ class BookingCoordinator: Coordinator {
       vc.coordinator = self
       vc.appointmentId = appointmentId
       vc.pendingAmount = pendingAmount
-
+    
+    if let sheet = paymentSheetNavigation?.sheetPresentationController {
+      
+      sheet.animateChanges {
+        
+        sheet.detents = [.large()]
+        
+        sheet.selectedDetentIdentifier = .large
+      }
+    }
+    
     paymentSheetNavigation?.pushViewController(vc, animated: true)
   }
   

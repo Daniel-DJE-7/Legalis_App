@@ -23,15 +23,16 @@ final class PendingCashPaymentCollectionViewController: CoreCollectionViewContro
     private let titleHeader = "Pago presencial"
     private let descriptionPage = "Información de tu reserva"
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
+  override func viewDidLoad() {
+      super.viewDidLoad()
 
-        collectionView.backgroundColor = .systemGray6
-
-        setUpNavBar()
-        registerCells()
-        configureLayout()
-    }
+      collectionView.backgroundColor = .systemGray6
+      collectionView.isScrollEnabled = true
+      collectionView.showsVerticalScrollIndicator = false
+      setUpNavBar()
+      registerCells()
+      configureLayout()
+  }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -97,47 +98,73 @@ final class PendingCashPaymentCollectionViewController: CoreCollectionViewContro
         collectionView.setCollectionViewLayout(layout,animated: false)
     }
 
-    private func createSectionLayout(section: Int) -> NSCollectionLayoutSection {
+  private func createSectionLayout(section: Int) -> NSCollectionLayoutSection {
 
-        let item = NSCollectionLayoutItem(
-            layoutSize: NSCollectionLayoutSize(
-                widthDimension: .fractionalWidth(1),
-                heightDimension: .estimated(100)
-            )
-        )
+      let estimatedHeight: CGFloat
 
-        let group = NSCollectionLayoutGroup.vertical(
-            layoutSize: NSCollectionLayoutSize(
-                widthDimension: .fractionalWidth(1),
-                heightDimension: .estimated(100)
-            ),
-            subitems: [item]
-        )
+      switch SectionPendingCashPayment(rawValue: section) {
 
-        let layoutSection = NSCollectionLayoutSection(group: group)
+      case .header:
+          estimatedHeight = 100
 
-        switch SectionPendingCashPayment(rawValue: section) {
+      case .paymentDetails:
+          estimatedHeight = 480
 
-        case .header:
-            break
+      case .continueBtn:
+          estimatedHeight = 60
 
-        case .paymentDetails:
-            layoutSection.contentInsets = NSDirectionalEdgeInsets(
-                top: 8,
-                leading: 16,
-                bottom: 8,
-                trailing: 16
-            )
+      case .none:
+          estimatedHeight = 100
+      }
 
-        case .continueBtn:
-            layoutSection.contentInsets = NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 24, trailing: 16)
+      let item = NSCollectionLayoutItem(
+          layoutSize: NSCollectionLayoutSize(
+              widthDimension: .fractionalWidth(1),
+              heightDimension: .estimated(estimatedHeight)
+          )
+      )
 
-        case .none:
-            break
-        }
+      let group = NSCollectionLayoutGroup.vertical(
+          layoutSize: NSCollectionLayoutSize(
+              widthDimension: .fractionalWidth(1),
+              heightDimension: .estimated(estimatedHeight)
+          ),
+          subitems: [item]
+      )
 
-        return layoutSection
-    }
+      let layoutSection = NSCollectionLayoutSection(
+          group: group
+      )
+
+      switch SectionPendingCashPayment(rawValue: section) {
+
+      case .header:
+          break
+
+      case .paymentDetails:
+
+          layoutSection.contentInsets = NSDirectionalEdgeInsets(
+              top: 8,
+              leading: 16,
+              bottom: 8,
+              trailing: 16
+          )
+
+      case .continueBtn:
+
+          layoutSection.contentInsets = NSDirectionalEdgeInsets(
+              top: 16,
+              leading: 16,
+              bottom: 24,
+              trailing: 16
+          )
+
+      case .none:
+          break
+      }
+
+      return layoutSection
+  }
 }
 
 // MARK: - COLLECTION VIEW DATA SOURCE
