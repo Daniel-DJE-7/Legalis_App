@@ -681,4 +681,18 @@ final class APICaller {
             responseType: PaymentResponseModel.self
         )
     }
+  
+  // MARK: - Festivos colombianos
+  func getColombianHolidays(year: Int, month: Int) async throws -> [LawyerHolidayModel] {
+
+      return try await performRequest(
+          endpoint: APIEndopoint.colombianHolidays(
+              year: year,
+              month: month
+          ),
+          method: .get,
+          expectedStatusCode: 200,
+          responseType: [LawyerHolidayModel].self
+      )
+  }
 }

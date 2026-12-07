@@ -1,3 +1,4 @@
+
 //
 //  AppointmentScheduleCollectionViewController.swift
 //  LegalisApp
@@ -8,655 +9,1112 @@
 import UIKit
 
 enum SectionTypeAppointment: Int, CaseIterable {
-  case calendar = 0
-  case hours = 1
-  case modality = 2
-  case continueBtn = 3
+    case calendar = 0
+    case hours = 1
+    case modality = 2
+    case continueBtn = 3
 }
 
 class AppointmentScheduleCollectionViewController: CoreCollectionViewController {
 
-  weak var coordinator: BookingCoordinator?
-  var selectedDate: DateComponents?
-  
-  var lawyerId: Int = 0
+    weak var coordinator: BookingCoordinator?
 
-  private var isCreatingAppointment = false
+    var selectedDate: DateComponents?
+    var lawyerId: Int = 0
 
-  private var registeredAppointment: AppointmentResponseModel?
-  private var selectedSlots: [LawyerAvailableSlotModel] = []
-  private var selectedModality: AppointmentModality?
+    private var isCreatingAppointment = false
+    private var registeredAppointment: AppointmentResponseModel?
 
-  private var displayedMonth = Date()
+    private var selectedSlots: [LawyerAvailableSlotModel] = []
+    private var selectedModality: AppointmentModality?
 
-  private var dayStates: [String: CalendarDayState] = [:]
-  private var availableSlots: [LawyerAvailableSlotModel] = []
+    private var displayedMonth = Date()
 
-  private var isLoadingAvailability = false
+    private var dayStates: [String: CalendarDayState] = [:]
 
-  private let colombiaTimeZone = TimeZone(identifier: "America/Bogota")!
-  
-  private var lawyerSchedules: [LawyerScheduleModel] = []
+    private var availableSlots: [LawyerAvailableSlotModel] = []
 
-  private var isLoadingSchedules = false
+    private var isLoadingAvailability = false
+    private var isLoadingSchedules = false
+    private var isLoadingHolidays = false
 
-  private var requestedAvailabilityDate: String?
+    private var lawyerSchedules: [LawyerScheduleModel] = []
 
-  private var bookingCalendar: Calendar {
-      var calendar = Calendar(identifier: .gregorian)
-      calendar.timeZone = colombiaTimeZone
-      calendar.firstWeekday = 2
-      calendar.minimumDaysInFirstWeek = 4
-      return calendar
-  }
-  
+    private var requestedAvailabilityDate: String?
+
+    // MARK: - Festivos colombianos
+
+    private var holidaysByMonth: [String: Set<String>] = [:]
+
+    private var requestedHolidayMonth: String?
+
+    private var holidaysTask: Task<Void, Never>?
+
+    private let colombiaTimeZone = TimeZone(
+        identifier: "America/Bogota"
+    )!
+
+    private var bookingCalendar: Calendar {
+
+        var calendar = Calendar(identifier: .gregorian)
+
+        calendar.timeZone = colombiaTimeZone
+        calendar.firstWeekday = 2
+        calendar.minimumDaysInFirstWeek = 4
+
+        return calendar
+    }
+
+    // MARK: - Ciclo de vida
+
     override func viewDidLoad() {
+
         super.viewDidLoad()
-      collectionView.backgroundColor = .systemGray6
-      navigationItem.title = "Citas"
-      navigationController?.navigationBar.prefersLargeTitles = true
-      navigationItem.largeTitleDisplayMode = .always
-      navigationController?.navigationBar.topItem?.backButtonTitle = "Volver"
-      registerCells()
-      configureLayout()
-      loadLawyerSchedules()
+
+        collectionView.backgroundColor = .systemGray6
+
+        navigationItem.title = "Citas"
+
+        navigationController?.navigationBar.prefersLargeTitles = true
+
+        navigationItem.largeTitleDisplayMode = .always
+
+        navigationController?.navigationBar.topItem?.backButtonTitle = "Volver"
+
+        registerCells()
+        configureLayout()
+        loadLawyerSchedules()
     }
 
-  override func viewDidLayoutSubviews() {
-    super.viewDidLayoutSubviews()
-    collectionView.frame = view.bounds
-  }
-  
-  private func registerCells() {
-    collectionView.register(CalendarCollectionViewCell.self, forCellWithReuseIdentifier: CalendarCollectionViewCell.identifier)
-    
-    collectionView.register(HoursCollectionViewCell.self, forCellWithReuseIdentifier: HoursCollectionViewCell.identifier)
-    
-    collectionView.register(ModalityCollectionViewCell.self, forCellWithReuseIdentifier: ModalityCollectionViewCell.identifier)
-    
-    collectionView.register(ContinueButtonCollectionViewCell.self, forCellWithReuseIdentifier: ContinueButtonCollectionViewCell.identifier)
-  }
-  
-  private func configureLayout() {
-    let layout = UICollectionViewCompositionalLayout { sectionIndex, _ -> NSCollectionLayoutSection in
-      return self.createSection(section: sectionIndex)
+    override func viewDidLayoutSubviews() {
+
+        super.viewDidLayoutSubviews()
+
+        collectionView.frame = view.bounds
     }
-    collectionView.setCollectionViewLayout(layout, animated: false)
-  }
-  
-  private func createSection(section: Int) -> NSCollectionLayoutSection {
-   
-    let header = [
-      NSCollectionLayoutBoundarySupplementaryItem(
-        layoutSize: NSCollectionLayoutSize(
-          widthDimension: .fractionalWidth(1),
-          heightDimension: .estimated(22)),
-        elementKind: UICollectionView.elementKindSectionHeader,
-        alignment: .topLeading)
-    ]
-    
-    switch section {
-    //MARK: - CALENDAR SECTION
-    case 0:
-    //firstItem
-      let firstItem = NSCollectionLayoutItem(
-        layoutSize: NSCollectionLayoutSize(
-          widthDimension: .fractionalWidth(1),
-          heightDimension: .estimated(350)
+
+    // MARK: - Registrar celdas
+
+    private func registerCells() {
+
+        collectionView.register(
+            CalendarCollectionViewCell.self,
+            forCellWithReuseIdentifier: CalendarCollectionViewCell.identifier
         )
-      )
-    //firstGroup
-      let firstGroup = NSCollectionLayoutGroup.horizontal(
-        layoutSize: firstItem.layoutSize,
-        subitems: [firstItem]
-      )
-      
-    //firstSection
-      let firstSection = NSCollectionLayoutSection(group: firstGroup)
 
-      firstSection.contentInsets = NSDirectionalEdgeInsets(top: 15, leading: 17, bottom: 15, trailing: 0)
-      return firstSection
-      
-      
-    //MARK: - HOURS SECTION
-    case 1:
-      //secondItem
-        let secondItem = NSCollectionLayoutItem(
-          layoutSize: NSCollectionLayoutSize(
-            widthDimension: .fractionalWidth(1),
-            heightDimension: .absolute(45)
-          )
+        collectionView.register(
+            HoursCollectionViewCell.self,
+            forCellWithReuseIdentifier: HoursCollectionViewCell.identifier
         )
-      secondItem.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 3, bottom: 2, trailing: 3)
-      
-      //secondGroup
-      
-        let secondVerticalGroup = NSCollectionLayoutGroup.vertical(
-          layoutSize: NSCollectionLayoutSize(
-            widthDimension: .fractionalWidth(1),
-            heightDimension: .absolute(45)
-          ),
-          subitem: secondItem,
-          count: 1
+
+        collectionView.register(
+            ModalityCollectionViewCell.self,
+            forCellWithReuseIdentifier: ModalityCollectionViewCell.identifier
         )
-      
-//      secondVerticalGroup.contentInsets = .init(top: 0, leading: 17, bottom: 0, trailing: 16)
-      
-      let secondHorizontalGroup = NSCollectionLayoutGroup.horizontal(
-        layoutSize: NSCollectionLayoutSize(
-          widthDimension: .fractionalWidth(1),
-          heightDimension: .absolute(45)
-        ),
-        subitem: secondVerticalGroup,
-        count: 3
-      )
-      secondHorizontalGroup.contentInsets = .init(top: 0, leading: 17, bottom: 0, trailing: 16)
-      
-      //secondSection
-        let secondSection = NSCollectionLayoutSection(group: secondHorizontalGroup)
-            secondSection.interGroupSpacing = 5
-       
-        return secondSection
-      
-    //MARK: - MODALITY SECTION
-    case 2:
-      //thirdItem
-        let thirdItem = NSCollectionLayoutItem(
-          layoutSize: NSCollectionLayoutSize(
-            widthDimension: .fractionalWidth(1),
-            heightDimension: .estimated(105)
-          )
+
+        collectionView.register(
+            ContinueButtonCollectionViewCell.self,
+            forCellWithReuseIdentifier: ContinueButtonCollectionViewCell.identifier
         )
-      
-      //thirdGroup
-        let thirdGroup = NSCollectionLayoutGroup.horizontal(
-          layoutSize: thirdItem.layoutSize,
-          subitem: thirdItem,
-          count: 1
+    }
+
+    // MARK: - Compositional Layout
+
+    private func configureLayout() {
+
+        let layout = UICollectionViewCompositionalLayout {
+            [weak self] sectionIndex, _ in
+
+            return self?.createSection(section: sectionIndex)
+        }
+
+        collectionView.setCollectionViewLayout(
+            layout,
+            animated: false
         )
-      
-      thirdGroup.interItemSpacing = .fixed(5)
-      //thirdSection
-        let thirdSection = NSCollectionLayoutSection(group: thirdGroup)
-      thirdSection.contentInsets = .init(top: 16, leading: 17, bottom: 16, trailing: 16)
-        return thirdSection
-      
-    //MARK: - btn
-    case 3:
-      let fourthtItem = NSCollectionLayoutItem(
-        layoutSize: NSCollectionLayoutSize(
-          widthDimension: .fractionalWidth(1),
-          heightDimension: .absolute(54)
-        )
-      )
-      //group
-      let fourhtGroup = NSCollectionLayoutGroup.vertical(
-        layoutSize: fourthtItem.layoutSize,
-        subitems: [fourthtItem]
-      )
-      fourhtGroup.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
-      //section
-      let fourthSection = NSCollectionLayoutSection(group: fourhtGroup)
-          
-      return fourthSection
-      
-    //MARK: - DEFAULT SECTION
-    default:
-      //item
-      let defautltItem = NSCollectionLayoutItem(
-        layoutSize: NSCollectionLayoutSize(
-          widthDimension: .estimated(140),
-          heightDimension: .absolute(200)
-        )
-      )
-      //group
-      let defaultGroup = NSCollectionLayoutGroup.vertical(
-        layoutSize: defautltItem.layoutSize,
-        subitems: [defautltItem]
-      )
-      //section
-      let defaultSection = NSCollectionLayoutSection(group: defaultGroup)
-          
-      return defaultSection
-    }
-  }
-
-  
-  private func loadLawyerSchedules() {
-
-      guard lawyerId > 0 else {
-          showScheduleError("No se encontró el abogado.")
-          return
-      }
-
-      isLoadingSchedules = true
-      dayStates = [:]
-
-      Task { @MainActor [weak self] in
-
-          guard let self = self else { return }
-
-          do {
-              let schedules = try await APICaller.shared.getLawyerSchedules(
-                  lawyerId: self.lawyerId
-              )
-
-              self.lawyerSchedules = schedules
-              self.isLoadingSchedules = false
-
-              self.updateCalendarDays()
-
-          } catch {
-              self.isLoadingSchedules = false
-              self.showScheduleError(error.localizedDescription)
-          }
-      }
-  }
-
-  // MARK: - Actualizar días disponibles del calendario
-  private func updateCalendarDays() {
-
-      let calendar = bookingCalendar
-      let today = calendar.startOfDay(for: Date())
-
-      // Obtener la semana actual
-      guard let currentWeek = calendar.dateInterval(of: .weekOfYear, for: today) else {
-          return
-      }
-
-      // Permitir reservas durante la semana actual y la siguiente semana
-      guard let bookingEnd = calendar.date(byAdding: .day, value: 14, to: currentWeek.start) else {
-          return
-      }
-
-      // Obtener los días que tienen horas registradas
-      let workingDays = Set(
-          lawyerSchedules
-              .filter { !$0.hours.isEmpty }
-              .map { $0.weekday }
-      )
-
-      var states: [String: CalendarDayState] = [:]
-
-      var date = today
-
-      while date < bookingEnd {
-
-          // UIKit: domingo = 1, sábado = 7
-          let calendarWeekday = calendar.component(.weekday, from: date)
-
-          // FastAPI: lunes = 0, domingo = 6
-          let backendWeekday = (calendarWeekday + 5) % 7
-
-          let components = calendar.dateComponents([.year, .month, .day], from: date)
-
-          let key = String(
-              format: "%04d-%02d-%02d",
-              components.year ?? 0,
-              components.month ?? 0,
-              components.day ?? 0
-          )
-
-          // Habilitar únicamente días con horarios registrados
-          states[key] = workingDays.contains(backendWeekday) ? .available : .unavailable
-
-          guard let nextDate = calendar.date(byAdding: .day, value: 1, to: date) else {
-              break
-          }
-
-          date = nextDate
-
-      }
-
-      dayStates = states
-
-      collectionView.reloadSections(
-          IndexSet(
-              integer: SectionTypeAppointment.calendar.rawValue
-          )
-      )
-
-  }
-  
-
-  private func loadAvailability(for date: String) {
-
-    guard case .available? = dayStates[date] else {
-        return
-    }
-    
-    guard lawyerId > 0 else {
-        showScheduleError("No se encontró el abogado.")
-        return
     }
 
-      requestedAvailabilityDate = date
-      isLoadingAvailability = true
+    private func createSection(
+        section: Int
+    ) -> NSCollectionLayoutSection {
 
-      Task { @MainActor [weak self] in
+        switch section {
 
-          guard let self = self else { return }
+        // MARK: - Calendario
 
-          do {
-              let response = try await APICaller.shared.getLawyerAvailability(
-                  lawyerId: self.lawyerId,
-                  date: date
-              )
+        case 0:
 
-              // Ignorar respuestas de fechas seleccionadas anteriormente.
-              guard self.requestedAvailabilityDate == date else {
-                  return
-              }
+            let item = NSCollectionLayoutItem(
+                layoutSize: NSCollectionLayoutSize(
+                    widthDimension: .fractionalWidth(1),
+                    heightDimension: .estimated(350)
+                )
+            )
 
-              self.isLoadingAvailability = false
+            let group = NSCollectionLayoutGroup.horizontal(
+                layoutSize: item.layoutSize,
+                subitems: [item]
+            )
 
-              let now = Date()
+            let section = NSCollectionLayoutSection(
+                group: group
+            )
 
-              self.availableSlots = response.availableSlots
-                  .filter { $0.startTime > now }
-                  .sorted { $0.startTime < $1.startTime }
+            section.contentInsets = NSDirectionalEdgeInsets(
+                top: 15,
+                leading: 17,
+                bottom: 15,
+                trailing: 16
+            )
 
-              if self.availableSlots.isEmpty {
+            return section
 
-                  self.dayStates[date] = .unavailable
-                  self.selectedDate = nil
-                  selectedSlots.removeAll()
+        // MARK: - Horas
 
-                  self.showScheduleError(
-                      "No hay horarios disponibles para esta fecha."
-                  )
+        case 1:
 
-              } else {
-                  self.dayStates[date] = .available
-              }
+            let item = NSCollectionLayoutItem(
+                layoutSize: NSCollectionLayoutSize(
+                    widthDimension: .fractionalWidth(1),
+                    heightDimension: .absolute(45)
+                )
+            )
 
-              self.collectionView.reloadSections(
-                  IndexSet([
-                      SectionTypeAppointment.calendar.rawValue,
-                      SectionTypeAppointment.hours.rawValue
-                  ])
-              )
+            item.contentInsets = NSDirectionalEdgeInsets(
+                top: 2,
+                leading: 3,
+                bottom: 2,
+                trailing: 3
+            )
 
-          } catch {
+            let verticalGroup = NSCollectionLayoutGroup.vertical(
+                layoutSize: NSCollectionLayoutSize(
+                    widthDimension: .fractionalWidth(1),
+                    heightDimension: .absolute(45)
+                ),
+                subitem: item,
+                count: 1
+            )
 
-              guard self.requestedAvailabilityDate == date else {
-                  return
-              }
+            let horizontalGroup = NSCollectionLayoutGroup.horizontal(
+                layoutSize: NSCollectionLayoutSize(
+                    widthDimension: .fractionalWidth(1),
+                    heightDimension: .absolute(45)
+                ),
+                subitem: verticalGroup,
+                count: 3
+            )
 
-              self.isLoadingAvailability = false
-              self.showScheduleError(error.localizedDescription)
-          }
-      }
-  }
+            horizontalGroup.contentInsets = .init(
+                top: 0,
+                leading: 17,
+                bottom: 0,
+                trailing: 16
+            )
 
-  private func areConsecutiveSlots(_ slots: [LawyerAvailableSlotModel]) -> Bool {
+            let section = NSCollectionLayoutSection(
+                group: horizontalGroup
+            )
 
-      guard slots.count > 1 else {
-          return true
-      }
+            section.interGroupSpacing = 5
 
-      let sortedSlots = slots.sorted {
-          $0.startTime < $1.startTime
-      }
+            return section
 
-      for index in 1..<sortedSlots.count {
+        // MARK: - Modalidad
 
-          let previousSlot = sortedSlots[index - 1]
-          let currentSlot = sortedSlots[index]
+        case 2:
 
-          guard previousSlot.endTime == currentSlot.startTime else {
-              return false
-          }
-      }
+            let item = NSCollectionLayoutItem(
+                layoutSize: NSCollectionLayoutSize(
+                    widthDimension: .fractionalWidth(1),
+                    heightDimension: .estimated(105)
+                )
+            )
 
-      return true
-  }
-  
-  private func formatHour(_ date: Date) -> String {
+            let group = NSCollectionLayoutGroup.horizontal(
+                layoutSize: item.layoutSize,
+                subitem: item,
+                count: 1
+            )
 
-      let formatter = DateFormatter()
-      formatter.locale = Locale(identifier: "es_CO")
-      formatter.timeZone = colombiaTimeZone
-      formatter.dateFormat = "h:mm a"
+            group.interItemSpacing = .fixed(5)
 
-      return formatter.string(from: date)
-  }
+            let section = NSCollectionLayoutSection(
+                group: group
+            )
 
-  private func showScheduleError(_ message: String) {
+            section.contentInsets = .init(
+                top: 16,
+                leading: 17,
+                bottom: 16,
+                trailing: 16
+            )
 
-      let alert = UIAlertController(
-          title: "Disponibilidad",
-          message: message,
-          preferredStyle: .alert
-      )
+            return section
 
-      alert.addAction(
-          UIAlertAction(title: "Aceptar", style: .default)
-      )
+        // MARK: - Botón continuar
 
-      present(alert, animated: true)
-  }
-  
-  // MARK: - Restablecer interfaz después del registro
-  @MainActor
-  private func finishCreatingAppointment() {
+        case 3:
 
-      isCreatingAppointment = false
+            let item = NSCollectionLayoutItem(
+                layoutSize: NSCollectionLayoutSize(
+                    widthDimension: .fractionalWidth(1),
+                    heightDimension: .absolute(54)
+                )
+            )
 
-      navigationItem.hidesBackButton = false
+            let group = NSCollectionLayoutGroup.vertical(
+                layoutSize: item.layoutSize,
+                subitems: [item]
+            )
 
-      navigationController?
-          .interactivePopGestureRecognizer?.isEnabled = true
+            group.contentInsets = NSDirectionalEdgeInsets(
+                top: 0,
+                leading: 16,
+                bottom: 0,
+                trailing: 16
+            )
 
-  }
-  
-}
+            return NSCollectionLayoutSection(group: group)
 
-extension AppointmentScheduleCollectionViewController: UICollectionViewDelegateFlowLayout {
-  
-  override func numberOfSections(in collectionView: UICollectionView) -> Int {
-    return SectionTypeAppointment.allCases.count
-  }
-  
-  override func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-    guard let section = SectionTypeAppointment(rawValue: section) else { return 0 }
-    
-    switch section {
-    case .calendar:
-      return 1
-    case .hours:
-      return availableSlots.count
-    case .modality:
-      return 1
-    case .continueBtn:
-      return 1
-    }
-  }
-  
-  override func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-    guard let section = SectionTypeAppointment(rawValue: indexPath.section) else {
-      return UICollectionViewCell()
-    }
-    switch section {
-    case .calendar:
-      guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: CalendarCollectionViewCell.identifier, for: indexPath) as? CalendarCollectionViewCell else {
-          return UICollectionViewCell()
-      }
+        default:
 
-      cell.delegate = self
+            let item = NSCollectionLayoutItem(
+                layoutSize: NSCollectionLayoutSize(
+                    widthDimension: .estimated(140),
+                    heightDimension: .absolute(200)
+                )
+            )
 
-      cell.configure(
-          month: displayedMonth,
-          selectedDate: selectedDate,
-          dayStates: dayStates
-      )
+            let group = NSCollectionLayoutGroup.vertical(
+                layoutSize: item.layoutSize,
+                subitems: [item]
+            )
 
-      return cell
-      
-    case .hours:
-      guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: HoursCollectionViewCell.identifier,for: indexPath) as? HoursCollectionViewCell else {
-          return UICollectionViewCell()
-      }
-
-      let slot = availableSlots[indexPath.item]
-
-      cell.configure(
-          hour: formatHour(slot.startTime),
-          isAvailable: true,
-          isSelected: selectedSlots.contains {
-              $0.startTime == slot.startTime
-          }
-      )
-
-      return cell
-      
-    case .modality:
-      
-      guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ModalityCollectionViewCell.identifier, for: indexPath) as? ModalityCollectionViewCell else {
-          return UICollectionViewCell()
-      }
-
-      cell.delegate = self
-      cell.configure(selected: selectedModality)
-
-      return cell
-    
-    case .continueBtn:
-      guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ContinueButtonCollectionViewCell.identifier, for: indexPath) as? ContinueButtonCollectionViewCell else {
-        return UICollectionViewCell()
-      }
-      cell.configure(with: Utilities().titleBtn)
-      cell.delegate = self
-      return cell
-    }
-  }
-  
-  override func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-      collectionView.deselectItem(at: indexPath, animated: false)
-
-      guard !isLoadingAvailability,
-            !isCreatingAppointment,
-            registeredAppointment == nil else {
-          return
-      }
-
-      guard indexPath.section == SectionTypeAppointment.hours.rawValue,
-            availableSlots.indices.contains(indexPath.item) else {
-          return
-      }
-
-      let slot = availableSlots[indexPath.item]
-
-      guard slot.startTime > Date() else {
-          showScheduleError("Esta hora ya no está disponible.")
-          return
-      }
-
-      var proposedSlots = selectedSlots
-
-      if let index = proposedSlots.firstIndex(where: {
-          $0.startTime == slot.startTime
-      }) {
-          proposedSlots.remove(at: index)
-      } else {
-          proposedSlots.append(slot)
-      }
-
-      proposedSlots.sort {
-          $0.startTime < $1.startTime
-      }
-
-      guard areConsecutiveSlots(proposedSlots) else {
-          showScheduleError(
-              "Las horas seleccionadas deben ser consecutivas."
-          )
-          return
-      }
-
-      selectedSlots = proposedSlots
-
-      collectionView.reloadSections(
-          IndexSet(
-              integer: SectionTypeAppointment.hours.rawValue
-          )
-      )
-  }
-  
-  
-}
-
-extension AppointmentScheduleCollectionViewController: CalendarCollectionViewCellDelegate {
-
-
-  func calendar(cell: CalendarCollectionViewCell, didSelect date: DateComponents?) {
-
-    guard !isLoadingSchedules,
-          !isCreatingAppointment,
-          registeredAppointment == nil else {
-        return
+            return NSCollectionLayoutSection(group: group)
+        }
     }
 
-      guard let date = date else { return }
+    // MARK: - Consultar horarios semanales
 
-      let dateString = String(
-          format: "%04d-%02d-%02d",
-          date.year ?? 0,
-          date.month ?? 0,
-          date.day ?? 0
-      )
+    private func loadLawyerSchedules() {
 
-      // Solo permitir fechas habilitadas.
-      guard case .available? = dayStates[dateString] else {
-          return
-      }
+        guard lawyerId > 0 else {
 
-      selectedDate = date
-      selectedSlots.removeAll()
-      availableSlots = []
+            showScheduleError("No se encontró el abogado.")
 
-      collectionView.reloadSections(
-          IndexSet(integer: SectionTypeAppointment.hours.rawValue)
-      )
-
-      loadAvailability(for: dateString)
-  }
-
-  func calendar(cell: CalendarCollectionViewCell, didChangeMonth date: Date) {
-
-      displayedMonth = date
-
-      // No necesitamos consultar un endpoint mensual.
-      // Los estados se calcularon a partir del horario semanal.
-  }
-
-}
-
-extension AppointmentScheduleCollectionViewController: ModalityCollectionViewCellDelegate {
-
-    func modalityCell(_ cell: ModalityCollectionViewCell,didSelect modality: AppointmentModality) {
-      guard !isCreatingAppointment,
-            registeredAppointment == nil else {
-          return
-      }
-      selectedModality = modality
-      collectionView.reloadSections(IndexSet(integer: SectionTypeAppointment.modality.rawValue))
-    }
-}
-
-
-// MARK: - Registrar cita y continuar al pago
-
-extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionViewCellDelegate {
-
-    func onContinueBtnTapped() {
-
-        // Evitar solicitudes simultáneas
-
-        guard !isCreatingAppointment else {
             return
         }
 
-        // Comprobar que existe un cliente autenticado
+        isLoadingSchedules = true
+
+        dayStates = [:]
+
+        Task { @MainActor [weak self] in
+
+            guard let self = self else { return }
+
+            do {
+
+                let schedules = try await APICaller.shared
+                    .getLawyerSchedules(
+                        lawyerId: self.lawyerId
+                    )
+
+                self.lawyerSchedules = schedules
+
+                self.isLoadingSchedules = false
+
+                self.loadColombianHolidays(
+                    for: self.displayedMonth
+                )
+
+            } catch {
+
+                self.isLoadingSchedules = false
+
+                self.showScheduleError(
+                    error.localizedDescription
+                )
+            }
+        }
+    }
+
+    // MARK: - Identificador del mes
+
+    private func monthKey(_ date: Date) -> String {
+
+        let components = bookingCalendar.dateComponents(
+            [.year, .month],
+            from: date
+        )
+
+        return String(
+            format: "%04d-%02d",
+            components.year ?? 0,
+            components.month ?? 0
+        )
+    }
+
+    // MARK: - Identificador de la fecha
+
+    private func dateKey(
+        _ components: DateComponents
+    ) -> String {
+
+        return String(
+            format: "%04d-%02d-%02d",
+            components.year ?? 0,
+            components.month ?? 0,
+            components.day ?? 0
+        )
+    }
+
+    // MARK: - Consultar festivos colombianos
+
+    private func loadColombianHolidays(for month: Date) {
+
+        let components = bookingCalendar.dateComponents(
+            [.year, .month],
+            from: month
+        )
+
+        guard let year = components.year,
+              let monthNumber = components.month else {
+
+            return
+        }
+
+        let key = monthKey(month)
+
+        // Cancelar consultas de meses anteriores
+
+        holidaysTask?.cancel()
+
+        requestedHolidayMonth = key
+
+        // Reutilizar festivos previamente consultados
+
+        if holidaysByMonth[key] != nil {
+
+            isLoadingHolidays = false
+
+            updateCalendarDays()
+
+            return
+        }
+
+        isLoadingHolidays = true
+
+        dayStates = [:]
+
+        collectionView.reloadSections(
+            IndexSet(
+                integer: SectionTypeAppointment.calendar.rawValue
+            )
+        )
+
+        holidaysTask = Task { @MainActor [weak self] in
+
+            guard let self = self else { return }
+
+            do {
+
+                let holidays = try await APICaller.shared
+                    .getColombianHolidays(
+                        year: year,
+                        month: monthNumber
+                    )
+
+                guard !Task.isCancelled,
+                      self.requestedHolidayMonth == key,
+                      self.monthKey(self.displayedMonth) == key else {
+
+                    return
+                }
+
+                // Guardar fechas festivas del mes
+
+                self.holidaysByMonth[key] = Set(
+                    holidays.map { $0.date }
+                )
+
+                self.isLoadingHolidays = false
+
+                self.updateCalendarDays()
+
+            } catch {
+
+                guard !Task.isCancelled,
+                      self.requestedHolidayMonth == key else {
+
+                    return
+                }
+
+                self.isLoadingHolidays = false
+
+                self.dayStates = [:]
+
+                self.collectionView.reloadSections(
+                    IndexSet(
+                        integer: SectionTypeAppointment.calendar.rawValue
+                    )
+                )
+
+                self.showScheduleError(
+                    "No fue posible consultar los festivos: \(error.localizedDescription)"
+                )
+            }
+        }
+    }
+
+    // MARK: - Actualizar días del calendario
+
+    private func updateCalendarDays() {
+
+        let calendar = bookingCalendar
+
+        let today = calendar.startOfDay(for: Date())
+
+        guard let currentWeek = calendar.dateInterval(
+            of: .weekOfYear,
+            for: today
+        ),
+
+        let bookingEnd = calendar.date(
+            byAdding: .day,
+            value: 14,
+            to: currentWeek.start
+        ),
+
+        let monthInterval = calendar.dateInterval(
+            of: .month,
+            for: displayedMonth
+        ) else {
+
+            return
+        }
+
+        // Obtener festivos del mes mostrado
+
+        guard let holidayDates = holidaysByMonth[
+            monthKey(displayedMonth)
+        ] else {
+
+            return
+        }
+
+        // Obtener días laborales del abogado
+
+        let workingDays = Set(
+            lawyerSchedules
+                .filter { !$0.hours.isEmpty }
+                .map { $0.weekday }
+        )
+
+        var states: [String: CalendarDayState] = [:]
+
+        // Recorrer todo el mes, no solamente las dos semanas
+
+        var date = monthInterval.start
+
+        while date < monthInterval.end {
+
+            let components = calendar.dateComponents(
+                [.year, .month, .day],
+                from: date
+            )
+
+            let key = dateKey(components)
+
+            let calendarWeekday = calendar.component(
+                .weekday,
+                from: date
+            )
+
+            let backendWeekday = (calendarWeekday + 5) % 7
+
+            // PRIORIDAD 1: Festivos colombianos
+
+            if holidayDates.contains(key) {
+
+                states[key] = .holiday
+
+            // PRIORIDAD 2: Fechas pasadas o fuera del plazo
+
+            } else if date < today || date >= bookingEnd {
+
+                states[key] = .unavailable
+
+            // PRIORIDAD 3: Horario semanal del abogado
+
+            } else if workingDays.contains(backendWeekday) {
+
+                states[key] = .available
+
+            } else {
+
+                states[key] = .unavailable
+            }
+
+            guard let nextDate = calendar.date(
+                byAdding: .day,
+                value: 1,
+                to: date
+            ) else {
+
+                break
+            }
+
+            date = nextDate
+        }
+
+        dayStates = states
+
+        collectionView.reloadSections(
+            IndexSet(
+                integer: SectionTypeAppointment.calendar.rawValue
+            )
+        )
+    }
+
+    // MARK: - Consultar disponibilidad real
+
+    private func loadAvailability(for date: String) {
+
+        guard case .available? = dayStates[date] else {
+
+            return
+        }
+
+        guard lawyerId > 0 else {
+
+            showScheduleError("No se encontró el abogado.")
+
+            return
+        }
+
+        requestedAvailabilityDate = date
+
+        isLoadingAvailability = true
+
+        Task { @MainActor [weak self] in
+
+            guard let self = self else { return }
+
+            do {
+
+                let response = try await APICaller.shared
+                    .getLawyerAvailability(
+                        lawyerId: self.lawyerId,
+                        date: date
+                    )
+
+                guard self.requestedAvailabilityDate == date else {
+
+                    return
+                }
+
+                self.isLoadingAvailability = false
+
+                // Comprobación adicional de festivos
+
+                if response.isHoliday {
+
+                    self.dayStates[date] = .holiday
+
+                    let key = String(date.prefix(7))
+
+                    self.holidaysByMonth[key, default: []]
+                        .insert(date)
+
+                    self.selectedDate = nil
+
+                    self.selectedSlots.removeAll()
+
+                    self.availableSlots.removeAll()
+
+                    self.collectionView.reloadSections(
+                        IndexSet([
+                            SectionTypeAppointment.calendar.rawValue,
+                            SectionTypeAppointment.hours.rawValue
+                        ])
+                    )
+
+                    self.showScheduleError(
+                        "No se pueden reservar citas en días festivos."
+                    )
+
+                    return
+                }
+
+                let now = Date()
+
+                self.availableSlots = response.availableSlots
+                    .filter { $0.startTime > now }
+                    .sorted { $0.startTime < $1.startTime }
+
+                if self.availableSlots.isEmpty {
+
+                    self.dayStates[date] = .unavailable
+
+                    self.selectedDate = nil
+
+                    self.selectedSlots.removeAll()
+
+                    self.showScheduleError(
+                        "No hay horarios disponibles para esta fecha."
+                    )
+
+                } else {
+
+                    self.dayStates[date] = .available
+                }
+
+                self.collectionView.reloadSections(
+                    IndexSet([
+                        SectionTypeAppointment.calendar.rawValue,
+                        SectionTypeAppointment.hours.rawValue
+                    ])
+                )
+
+            } catch {
+
+                guard self.requestedAvailabilityDate == date else {
+
+                    return
+                }
+
+                self.isLoadingAvailability = false
+
+                self.showScheduleError(
+                    error.localizedDescription
+                )
+            }
+        }
+    }
+
+    // MARK: - Validar horas consecutivas
+
+    private func areConsecutiveSlots(
+        _ slots: [LawyerAvailableSlotModel]
+    ) -> Bool {
+
+        guard slots.count > 1 else {
+
+            return true
+        }
+
+        let sortedSlots = slots.sorted {
+            $0.startTime < $1.startTime
+        }
+
+        for index in 1..<sortedSlots.count {
+
+            let previousSlot = sortedSlots[index - 1]
+
+            let currentSlot = sortedSlots[index]
+
+            guard previousSlot.endTime == currentSlot.startTime else {
+
+                return false
+            }
+        }
+
+        return true
+    }
+
+    // MARK: - Formatear horas
+
+    private func formatHour(_ date: Date) -> String {
+
+        let formatter = DateFormatter()
+
+        formatter.locale = Locale(identifier: "es_CO")
+
+        formatter.timeZone = colombiaTimeZone
+
+        formatter.dateFormat = "h:mm a"
+
+        return formatter.string(from: date)
+    }
+
+    // MARK: - Mostrar errores
+
+    private func showScheduleError(_ message: String) {
+
+        let alert = UIAlertController(
+            title: "Disponibilidad",
+            message: message,
+            preferredStyle: .alert
+        )
+
+        alert.addAction(
+            UIAlertAction(
+                title: "Aceptar",
+                style: .default
+            )
+        )
+
+        present(alert, animated: true)
+    }
+
+    // MARK: - Restablecer interfaz
+
+    @MainActor
+    private func finishCreatingAppointment() {
+
+        isCreatingAppointment = false
+
+        navigationItem.hidesBackButton = false
+
+        navigationController?
+            .interactivePopGestureRecognizer?
+            .isEnabled = true
+    }
+}
+
+// MARK: - UICollectionView
+
+extension AppointmentScheduleCollectionViewController:
+    UICollectionViewDelegateFlowLayout {
+
+    override func numberOfSections(
+        in collectionView: UICollectionView
+    ) -> Int {
+
+        return SectionTypeAppointment.allCases.count
+    }
+
+    override func collectionView(
+        _ collectionView: UICollectionView,
+        numberOfItemsInSection section: Int
+    ) -> Int {
+
+        guard let section = SectionTypeAppointment(
+            rawValue: section
+        ) else {
+
+            return 0
+        }
+
+        switch section {
+
+        case .calendar:
+            return 1
+
+        case .hours:
+            return availableSlots.count
+
+        case .modality:
+            return 1
+
+        case .continueBtn:
+            return 1
+        }
+    }
+
+    override func collectionView(
+        _ collectionView: UICollectionView,
+        cellForItemAt indexPath: IndexPath
+    ) -> UICollectionViewCell {
+
+        guard let section = SectionTypeAppointment(
+            rawValue: indexPath.section
+        ) else {
+
+            return UICollectionViewCell()
+        }
+
+        switch section {
+
+        case .calendar:
+
+            guard let cell = collectionView.dequeueReusableCell(
+                withReuseIdentifier: CalendarCollectionViewCell.identifier,
+                for: indexPath
+            ) as? CalendarCollectionViewCell else {
+
+                return UICollectionViewCell()
+            }
+
+            cell.delegate = self
+
+            cell.configure(
+                month: displayedMonth,
+                selectedDate: selectedDate,
+                dayStates: dayStates,
+                displayMode: .lawyerAvailability
+            )
+
+            return cell
+
+        case .hours:
+
+            guard let cell = collectionView.dequeueReusableCell(
+                withReuseIdentifier: HoursCollectionViewCell.identifier,
+                for: indexPath
+            ) as? HoursCollectionViewCell else {
+
+                return UICollectionViewCell()
+            }
+
+            let slot = availableSlots[indexPath.item]
+
+            cell.configure(
+                hour: formatHour(slot.startTime),
+                isAvailable: true,
+                isSelected: selectedSlots.contains {
+                    $0.startTime == slot.startTime
+                }
+            )
+
+            return cell
+
+        case .modality:
+
+            guard let cell = collectionView.dequeueReusableCell(
+                withReuseIdentifier: ModalityCollectionViewCell.identifier,
+                for: indexPath
+            ) as? ModalityCollectionViewCell else {
+
+                return UICollectionViewCell()
+            }
+
+            cell.delegate = self
+
+            cell.configure(
+                selected: selectedModality
+            )
+
+            return cell
+
+        case .continueBtn:
+
+            guard let cell = collectionView.dequeueReusableCell(
+                withReuseIdentifier: ContinueButtonCollectionViewCell.identifier,
+                for: indexPath
+            ) as? ContinueButtonCollectionViewCell else {
+
+                return UICollectionViewCell()
+            }
+
+            cell.configure(
+                with: Utilities().titleBtn
+            )
+
+            cell.delegate = self
+
+            return cell
+        }
+    }
+
+    override func collectionView(
+        _ collectionView: UICollectionView,
+        didSelectItemAt indexPath: IndexPath
+    ) {
+
+        collectionView.deselectItem(
+            at: indexPath,
+            animated: false
+        )
+
+        guard !isLoadingAvailability,
+              !isLoadingHolidays,
+              !isCreatingAppointment,
+              registeredAppointment == nil else {
+
+            return
+        }
+
+        guard indexPath.section == SectionTypeAppointment.hours.rawValue,
+              availableSlots.indices.contains(indexPath.item) else {
+
+            return
+        }
+
+        let slot = availableSlots[indexPath.item]
+
+        guard slot.startTime > Date() else {
+
+            showScheduleError(
+                "Esta hora ya no está disponible."
+            )
+
+            return
+        }
+
+        var proposedSlots = selectedSlots
+
+        if let index = proposedSlots.firstIndex(where: {
+            $0.startTime == slot.startTime
+        }) {
+
+            proposedSlots.remove(at: index)
+
+        } else {
+
+            proposedSlots.append(slot)
+        }
+
+        proposedSlots.sort {
+            $0.startTime < $1.startTime
+        }
+
+        guard areConsecutiveSlots(proposedSlots) else {
+
+            showScheduleError(
+                "Las horas seleccionadas deben ser consecutivas."
+            )
+
+            return
+        }
+
+        selectedSlots = proposedSlots
+
+        collectionView.reloadSections(
+            IndexSet(
+                integer: SectionTypeAppointment.hours.rawValue
+            )
+        )
+    }
+}
+
+// MARK: - CalendarCollectionViewCellDelegate
+
+extension AppointmentScheduleCollectionViewController:
+    CalendarCollectionViewCellDelegate {
+
+    func calendar(
+        cell: CalendarCollectionViewCell,
+        didSelect date: DateComponents?
+    ) {
+
+        guard !isLoadingSchedules,
+              !isLoadingHolidays,
+              !isCreatingAppointment,
+              registeredAppointment == nil else {
+
+            return
+        }
+
+        guard let date = date else {
+
+            return
+        }
+
+        let dateString = dateKey(date)
+
+        guard case .available? = dayStates[dateString] else {
+
+            return
+        }
+
+        selectedDate = date
+
+        selectedSlots.removeAll()
+
+        availableSlots.removeAll()
+
+        collectionView.reloadSections(
+            IndexSet(
+                integer: SectionTypeAppointment.hours.rawValue
+            )
+        )
+
+        loadAvailability(for: dateString)
+    }
+
+    func calendar(
+        cell: CalendarCollectionViewCell,
+        didChangeMonth date: Date
+    ) {
+
+        guard !isCreatingAppointment,
+              registeredAppointment == nil else {
+
+            collectionView.reloadSections(
+                IndexSet(
+                    integer: SectionTypeAppointment.calendar.rawValue
+                )
+            )
+
+            return
+        }
+
+        displayedMonth = date
+
+        // Limpiar selección del mes anterior
+
+        selectedDate = nil
+
+        selectedSlots.removeAll()
+
+        availableSlots.removeAll()
+
+        dayStates.removeAll()
+
+        // Invalidar consultas de disponibilidad anteriores
+
+        requestedAvailabilityDate = nil
+
+        isLoadingAvailability = false
+
+        collectionView.reloadSections(
+            IndexSet([
+                SectionTypeAppointment.calendar.rawValue,
+                SectionTypeAppointment.hours.rawValue
+            ])
+        )
+
+        // Consultar festivos del nuevo mes
+
+        guard !isLoadingSchedules else {
+
+            return
+        }
+
+        loadColombianHolidays(for: date)
+    }
+}
+
+// MARK: - ModalityCollectionViewCellDelegate
+
+extension AppointmentScheduleCollectionViewController:
+    ModalityCollectionViewCellDelegate {
+
+    func modalityCell(
+        _ cell: ModalityCollectionViewCell,
+        didSelect modality: AppointmentModality
+    ) {
+
+        guard !isCreatingAppointment,
+              registeredAppointment == nil else {
+
+            return
+        }
+
+        selectedModality = modality
+
+        collectionView.reloadSections(
+            IndexSet(
+                integer: SectionTypeAppointment.modality.rawValue
+            )
+        )
+    }
+}
+
+// MARK: - Registrar cita y continuar al pago
+
+extension AppointmentScheduleCollectionViewController:
+    ContinueButtonCollectionViewCellDelegate {
+
+    func onContinueBtnTapped() {
+
+        guard !isCreatingAppointment else {
+
+            return
+        }
 
         guard let clientId = SessionManager.shared.clientId else {
 
@@ -676,7 +1134,7 @@ extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionV
             return
         }
 
-        // Reutilizar una cita previamente registrada
+        // Reutilizar cita previamente registrada
 
         if let appointment = registeredAppointment {
 
@@ -697,7 +1155,8 @@ extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionV
         // Comprobar consultas pendientes
 
         guard !isLoadingSchedules,
-              !isLoadingAvailability else {
+              !isLoadingAvailability,
+              !isLoadingHolidays else {
 
             showScheduleError(
                 "Espera a que termine la consulta de disponibilidad."
@@ -717,9 +1176,9 @@ extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionV
             return
         }
 
-        // Validar fecha
+        // Validar fecha seleccionada
 
-        guard selectedDate != nil else {
+        guard let selectedDate = selectedDate else {
 
             showScheduleError(
                 "Selecciona una fecha."
@@ -728,43 +1187,53 @@ extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionV
             return
         }
 
-        // Validar hora
+        guard case .available? = dayStates[
+            dateKey(selectedDate)
+        ] else {
 
-      guard let firstSlot = selectedSlots.first,
-            !selectedSlots.isEmpty else {
+            showScheduleError(
+                "La fecha seleccionada no está disponible."
+            )
 
-          showScheduleError(
-              "Selecciona una o varias horas disponibles."
-          )
+            return
+        }
 
-          return
-      }
+        // Validar horas
 
-      guard areConsecutiveSlots(selectedSlots) else {
+        guard let firstSlot = selectedSlots.first else {
 
-          showScheduleError(
-              "Las horas seleccionadas deben ser consecutivas."
-          )
+            showScheduleError(
+                "Selecciona una o varias horas disponibles."
+            )
 
-          return
-      }
+            return
+        }
 
-      guard firstSlot.startTime > Date() else {
+        guard areConsecutiveSlots(selectedSlots) else {
 
-          selectedSlots.removeAll()
+            showScheduleError(
+                "Las horas seleccionadas deben ser consecutivas."
+            )
 
-          collectionView.reloadSections(
-              IndexSet(
-                  integer: SectionTypeAppointment.hours.rawValue
-              )
-          )
+            return
+        }
 
-          showScheduleError(
-              "El horario seleccionado ya no está disponible."
-          )
+        guard firstSlot.startTime > Date() else {
 
-          return
-      }
+            selectedSlots.removeAll()
+
+            collectionView.reloadSections(
+                IndexSet(
+                    integer: SectionTypeAppointment.hours.rawValue
+                )
+            )
+
+            showScheduleError(
+                "El horario seleccionado ya no está disponible."
+            )
+
+            return
+        }
 
         // Validar modalidad
 
@@ -777,18 +1246,18 @@ extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionV
             return
         }
 
-        // Construir solicitud sin enviar el ID del cliente
+        // Construir solicitud
 
-      let appointment = AppointmentCreateModel(
-          startTime: firstSlot.startTime,
-          durationHours: selectedSlots.count,
-          modality: modality.rawValue,
-          idLawyer: lawyerId
-      )
+        let appointment = AppointmentCreateModel(
+            startTime: firstSlot.startTime,
+            durationHours: selectedSlots.count,
+            modality: modality.rawValue,
+            idLawyer: lawyerId
+        )
 
         let sessionIdentifier = SessionManager.shared.sessionIdentifier
 
-        // Bloquear temporalmente la navegación
+        // Bloquear navegación durante el registro
 
         isCreatingAppointment = true
 
@@ -816,35 +1285,33 @@ extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionV
 
                 self.finishCreatingAppointment()
 
-                // Comprobar que la sesión continúa vigente
+                // Comprobar sesión vigente
 
                 guard SessionManager.shared.sessionIdentifier ==
                         sessionIdentifier,
+
                       SessionManager.shared.clientId == clientId else {
 
                     return
                 }
 
-                // Validar propiedad de la cita recibida
+                // Validar propiedad de la cita
 
                 guard response.idClient == clientId,
+
                       response.idLawyer == self.lawyerId else {
 
                     throw APIError.invalidResponse
                 }
 
-                // Conservar la cita registrada
+                // Conservar cita registrada
 
                 self.registeredAppointment = response
 
                 print("Cita registrada:", response.idAppointment)
-
                 print("Cliente:", response.idClient)
-
                 print("Abogado:", response.idLawyer)
-
                 print("Precio total:", response.price)
-
                 print("Estado:", response.appointmentStatus)
 
                 // Continuar al resumen de pago
@@ -855,11 +1322,11 @@ extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionV
 
                 self.finishCreatingAppointment()
 
-                // No mostrar errores de una sesión anterior
-
                 guard SessionManager.shared.sessionIdentifier ==
                         sessionIdentifier,
+
                       SessionManager.shared.clientId == clientId,
+
                       self.viewIfLoaded?.window != nil else {
 
                     return

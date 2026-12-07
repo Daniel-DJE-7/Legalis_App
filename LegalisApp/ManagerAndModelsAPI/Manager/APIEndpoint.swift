@@ -24,4 +24,8 @@ enum APIEndopoint {
     static func lawyerSchedules(lawyerId: Int) -> String {
         "\(baseURL)/lawyer-schedules/lawyer/\(lawyerId)"
     }
+  
+    static func colombianHolidays(year: Int, month: Int) -> String {
+        return "\(baseURL)/lawyer-schedules/holidays/\(year)/\(month)"
+    }
 }
