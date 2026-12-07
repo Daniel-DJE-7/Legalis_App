@@ -24,7 +24,7 @@ class AppointmentScheduleCollectionViewController: CoreCollectionViewController 
   private var isCreatingAppointment = false
 
   private var registeredAppointment: AppointmentResponseModel?
-  private var selectedSlot: LawyerAvailableSlotModel?
+  private var selectedSlots: [LawyerAvailableSlotModel] = []
   private var selectedModality: AppointmentModality?
 
   private var displayedMonth = Date()
@@ -360,7 +360,7 @@ class AppointmentScheduleCollectionViewController: CoreCollectionViewController 
 
                   self.dayStates[date] = .unavailable
                   self.selectedDate = nil
-                  self.selectedSlot = nil
+                  selectedSlots.removeAll()
 
                   self.showScheduleError(
                       "No hay horarios disponibles para esta fecha."
@@ -389,7 +389,29 @@ class AppointmentScheduleCollectionViewController: CoreCollectionViewController 
       }
   }
 
+  private func areConsecutiveSlots(_ slots: [LawyerAvailableSlotModel]) -> Bool {
 
+      guard slots.count > 1 else {
+          return true
+      }
+
+      let sortedSlots = slots.sorted {
+          $0.startTime < $1.startTime
+      }
+
+      for index in 1..<sortedSlots.count {
+
+          let previousSlot = sortedSlots[index - 1]
+          let currentSlot = sortedSlots[index]
+
+          guard previousSlot.endTime == currentSlot.startTime else {
+              return false
+          }
+      }
+
+      return true
+  }
+  
   private func formatHour(_ date: Date) -> String {
 
       let formatter = DateFormatter()
@@ -481,7 +503,9 @@ extension AppointmentScheduleCollectionViewController: UICollectionViewDelegateF
       cell.configure(
           hour: formatHour(slot.startTime),
           isAvailable: true,
-          isSelected: selectedSlot?.startTime == slot.startTime
+          isSelected: selectedSlots.contains {
+              $0.startTime == slot.startTime
+          }
       )
 
       return cell
@@ -508,22 +532,54 @@ extension AppointmentScheduleCollectionViewController: UICollectionViewDelegateF
   }
   
   override func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-    guard !isLoadingAvailability,
-          !isCreatingAppointment,
-          registeredAppointment == nil else {
-        return
-    }
-    
-    guard indexPath.section == SectionTypeAppointment.hours.rawValue,
-          availableSlots.indices.contains(indexPath.item) else {
-        return
-    }
+      collectionView.deselectItem(at: indexPath, animated: false)
 
-    selectedSlot = availableSlots[indexPath.item]
+      guard !isLoadingAvailability,
+            !isCreatingAppointment,
+            registeredAppointment == nil else {
+          return
+      }
 
-    collectionView.reloadSections(
-        IndexSet(integer: SectionTypeAppointment.hours.rawValue)
-    )
+      guard indexPath.section == SectionTypeAppointment.hours.rawValue,
+            availableSlots.indices.contains(indexPath.item) else {
+          return
+      }
+
+      let slot = availableSlots[indexPath.item]
+
+      guard slot.startTime > Date() else {
+          showScheduleError("Esta hora ya no está disponible.")
+          return
+      }
+
+      var proposedSlots = selectedSlots
+
+      if let index = proposedSlots.firstIndex(where: {
+          $0.startTime == slot.startTime
+      }) {
+          proposedSlots.remove(at: index)
+      } else {
+          proposedSlots.append(slot)
+      }
+
+      proposedSlots.sort {
+          $0.startTime < $1.startTime
+      }
+
+      guard areConsecutiveSlots(proposedSlots) else {
+          showScheduleError(
+              "Las horas seleccionadas deben ser consecutivas."
+          )
+          return
+      }
+
+      selectedSlots = proposedSlots
+
+      collectionView.reloadSections(
+          IndexSet(
+              integer: SectionTypeAppointment.hours.rawValue
+          )
+      )
   }
   
   
@@ -555,7 +611,7 @@ extension AppointmentScheduleCollectionViewController: CalendarCollectionViewCel
       }
 
       selectedDate = date
-      selectedSlot = nil
+      selectedSlots.removeAll()
       availableSlots = []
 
       collectionView.reloadSections(
@@ -674,33 +730,41 @@ extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionV
 
         // Validar hora
 
-        guard let slot = selectedSlot else {
+      guard let firstSlot = selectedSlots.first,
+            !selectedSlots.isEmpty else {
 
-            showScheduleError(
-                "Selecciona una hora disponible."
-            )
+          showScheduleError(
+              "Selecciona una o varias horas disponibles."
+          )
 
-            return
-        }
+          return
+      }
 
-        // Comprobar que la hora no haya pasado
+      guard areConsecutiveSlots(selectedSlots) else {
 
-        guard slot.startTime > Date() else {
+          showScheduleError(
+              "Las horas seleccionadas deben ser consecutivas."
+          )
 
-            selectedSlot = nil
+          return
+      }
 
-            collectionView.reloadSections(
-                IndexSet(
-                    integer: SectionTypeAppointment.hours.rawValue
-                )
-            )
+      guard firstSlot.startTime > Date() else {
 
-            showScheduleError(
-                "La hora seleccionada ya no está disponible."
-            )
+          selectedSlots.removeAll()
 
-            return
-        }
+          collectionView.reloadSections(
+              IndexSet(
+                  integer: SectionTypeAppointment.hours.rawValue
+              )
+          )
+
+          showScheduleError(
+              "El horario seleccionado ya no está disponible."
+          )
+
+          return
+      }
 
         // Validar modalidad
 
@@ -715,12 +779,12 @@ extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionV
 
         // Construir solicitud sin enviar el ID del cliente
 
-        let appointment = AppointmentCreateModel(
-            startTime: slot.startTime,
-            durationHours: 1,
-            modality: modality.rawValue,
-            idLawyer: lawyerId
-        )
+      let appointment = AppointmentCreateModel(
+          startTime: firstSlot.startTime,
+          durationHours: selectedSlots.count,
+          modality: modality.rawValue,
+          idLawyer: lawyerId
+      )
 
         let sessionIdentifier = SessionManager.shared.sessionIdentifier
 

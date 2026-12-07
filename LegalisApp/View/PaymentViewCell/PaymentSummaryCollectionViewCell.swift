@@ -206,12 +206,7 @@ class PaymentSummaryCollectionViewCell: UICollectionViewCell {
     categoryStack.spacing = 5
     categoryStack.translatesAutoresizingMaskIntoConstraints = false
     
-    let categoryPhotoStack = UIStackView(arrangedSubviews: [
-      categoryStack,
-      lawCategoryLabel
-    ])
-    categoryPhotoStack.axis = .horizontal
-    categoryPhotoStack.translatesAutoresizingMaskIntoConstraints = false
+
     
     //MARK: - PROFESSIONAL STACKVIEW
     let professionalStack = UIStackView(arrangedSubviews: [
@@ -300,6 +295,62 @@ class PaymentSummaryCollectionViewCell: UICollectionViewCell {
     ])
   }
   
-  
+  func configure(with appointment: AppointmentResponseModel) {
+
+      lawyerNameLabel.text =
+          appointment.lawyer?.user.name ?? "Abogado"
+
+      lawCategoryLabel.text =
+          appointment.modality == "VIRTUAL"
+          ? "Consulta virtual"
+          : "Consulta presencial"
+
+      hoursLabel.text = "\(appointment.durationHours)"
+
+      minutesLabel.text =
+          appointment.durationHours == 1
+          ? "hora"
+          : "horas"
+
+      let formatter = NumberFormatter()
+
+      formatter.locale = Locale(identifier: "es_CO")
+      formatter.numberStyle = .decimal
+      formatter.maximumFractionDigits = 0
+
+      let formattedPrice = formatter.string(
+          from: NSNumber(value: appointment.price)
+      ) ?? "\(appointment.price)"
+
+      priceLabel.text = "$\(formattedPrice)"
+
+      currencyTypeLabel.text = "COP"
+
+      priceLabel.adjustsFontSizeToFitWidth = true
+      priceLabel.minimumScaleFactor = 0.5
+
+      currencyTypeLabel.adjustsFontSizeToFitWidth = true
+      currencyTypeLabel.minimumScaleFactor = 0.5
+
+      let dateFormatter = DateFormatter()
+
+      dateFormatter.locale = Locale(identifier: "es_CO")
+
+      dateFormatter.timeZone = TimeZone(
+          identifier: "America/Bogota"
+      )
+
+      dateFormatter.dateFormat = "HH:mm"
+
+      let start = dateFormatter.string(
+          from: appointment.startTime
+      )
+
+      let end = dateFormatter.string(
+          from: appointment.finalHour
+      )
+
+      timeLabel.text = "DURACIÓN · \(start) - \(end)"
+  }
   
 }

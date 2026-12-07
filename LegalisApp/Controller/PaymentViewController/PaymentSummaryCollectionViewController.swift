@@ -215,10 +215,12 @@ extension PaymentSummaryCollectionViewController: UICollectionViewDelegateFlowLa
   
   override func collectionView(_ collectionView: UICollectionView,
                                cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+   
     guard let section = SectionSummaryPayment(rawValue: indexPath.section) else {
       return UICollectionViewCell()
     }
     switch section {
+    
     case .header:
       guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: PaymentHeaderCollectionViewCell.identifier, for: indexPath) as? PaymentHeaderCollectionViewCell else {
         return UICollectionViewCell()
@@ -234,6 +236,11 @@ extension PaymentSummaryCollectionViewController: UICollectionViewDelegateFlowLa
       cell.layer.cornerRadius = 12
       cell.layer.borderColor = #colorLiteral(red: 0.8039215803, green: 0.8039215803, blue: 0.8039215803, alpha: 1)
       cell.layer.borderWidth = 1
+      
+      if let appointment = appointment {
+          cell.configure(with: appointment)
+      }
+      
       return cell
     
     case .continueBtn:

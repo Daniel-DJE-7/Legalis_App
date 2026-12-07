@@ -7,8 +7,6 @@
 
 import UIKit
 
-import UIKit
-
 final class HoursCollectionViewCell: UICollectionViewCell {
 
     static let identifier = "HoursCollectionViewCell"

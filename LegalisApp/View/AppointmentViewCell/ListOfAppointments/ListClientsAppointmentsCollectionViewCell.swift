@@ -8,15 +8,60 @@
 import UIKit
 
 protocol ListClientsAppointmentsCollectionViewCellDelegate: AnyObject {
-  func didTapOnCancelAppointmentBtn()
-  func didTapOnRescheduleAppointmentBtn()
-  func didTapOnScheduleANewAppointmentBtn()
+    func didTapOnCancelAppointmentBtn(ppointmentId: Int)
+    func didTapOnRescheduleAppointmentBtn(appointmentId: Int)
+    func didTapOnScheduleANewAppointmentBtn(appointmentId: Int)
 }
 
 class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
     
   static let identifier = "ListOfAppointmentsCollectionViewCell"
   weak var delegate: ListClientsAppointmentsCollectionViewCellDelegate?
+  
+  private(set) var appointmentId: Int?
+  
+  private var currentAppointment: AppointmentResponseModel?
+
+  private let priceLabel: UILabel = {
+      let label = UILabel()
+      label.font = UIFont(
+          name: "Inter-Regular_SemiBold",
+          size: 14
+      ) ?? .systemFont(ofSize: 14, weight: .semibold)
+      
+    label.textColor = .label
+      label.numberOfLines = 0
+
+      return label
+  }()
+
+  private let statusLabel: UILabel = {
+
+      let label = UILabel()
+
+      label.font = .systemFont(
+          ofSize: 13,
+          weight: .medium
+      )
+
+      label.numberOfLines = 0
+
+      return label
+  }()
+
+  private let paymentStatusLabel: UILabel = {
+
+      let label = UILabel()
+
+      label.font = .systemFont(
+          ofSize: 13,
+          weight: .medium
+      )
+
+      label.numberOfLines = 0
+
+      return label
+  }()
   
   private let userImage: UIImageView = {
     let img = UIImageView()
@@ -157,145 +202,523 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
   }
   
   func configureActionOfMenuBtnOptions() {
-    
-//        menuBtn.menu = UIMenu(children: [
-//          UIAction(title: "Cancelar cita",
-//                   image: UIImage(systemName: "xmark"),
-//                   attributes: .destructive
-//                  ) { _ in
-//            print("Cancelaste cita")
-//          },
-//
-//          UIAction(title: "Reagendar cita",
-//                   image: UIImage(named: "calendarBlue")) { _ in
-//            print("re-agendaste cita")
-//          },
-//
-//          UIAction(title: "Agendar cita nueva",
-//                   image: UIImage(systemName: "calendar.badge.plus")) { _ in
-//            print("Agendaste nueva cita")
-//          }
-//        ])
-//
-//        menuBtn.showsMenuAsPrimaryAction = true
-    
-    let cancelAppointment = UICommand(title: "Cancelar cita",
-                                      image: UIImage(systemName: "xmark"),
-                                      action: #selector(didpTapAppoinmentCancelled),
-                                      attributes: .destructive)
 
-    let reSchedule = UICommand(title:"Reagendar cita",
-                               image: UIImage(named: "calendarBlue"),
-                               action: #selector(dipTapRescheduleAppointment))
+      menuBtn.setImage(
+          UIImage(systemName: "ellipsis"),
+          for: .normal
+      )
 
-    let scheduleNewAppointment = UICommand(title:"Agendar nueva cita",
-                                           image: UIImage(systemName: "calendar.badge.plus"),
-                                           action: #selector(dipTapScheduleAppointment))
+      menuBtn.tintColor = UIColor(
+          red: 0,
+          green: 0.14,
+          blue: 0.29,
+          alpha: 1
+      )
 
-    menuBtn.menu = UIMenu(children: [reSchedule,
-                                     scheduleNewAppointment,
-                                     cancelAppointment])
+      let cancelAppointment = UIAction(
+          title: "Cancelar cita",
+          image: UIImage(systemName: "xmark"),
+          attributes: .destructive
+      ) { [weak self] _ in
 
-    menuBtn.showsMenuAsPrimaryAction = true
+          self?.didpTapAppoinmentCancelled()
+      }
+
+      let reschedule = UIAction(
+          title: "Reagendar cita",
+          image: UIImage(systemName: "calendar")
+      ) { [weak self] _ in
+
+          self?.dipTapRescheduleAppointment()
+      }
+
+      let newAppointment = UIAction(
+          title: "Agendar nueva cita",
+          image: UIImage(
+              systemName: "calendar.badge.plus"
+          )
+      ) { [weak self] _ in
+
+          self?.dipTapScheduleAppointment()
+      }
+
+      menuBtn.menu = UIMenu(
+          children: [
+              reschedule,
+              newAppointment,
+              cancelAppointment
+          ]
+      )
+
+      menuBtn.showsMenuAsPrimaryAction = true
   }
   
   private func setUpUI() {
+
+      let specialityStack = UIStackView(
+          arrangedSubviews: [
+              specialityLabel,
+              lawCategoryLabel
+          ]
+      )
+
+      specialityStack.axis = .horizontal
+      specialityStack.spacing = 4
+      specialityStack.alignment = .center
+
+      let nameSpecialityStack = UIStackView(
+          arrangedSubviews: [
+              userNameLabel,
+              specialityStack
+          ]
+      )
+
+      nameSpecialityStack.axis = .vertical
+      nameSpecialityStack.alignment = .leading
+      nameSpecialityStack.spacing = 4
+
+      let profileStack = UIStackView(
+          arrangedSubviews: [
+              userImage,
+              nameSpecialityStack
+          ]
+      )
+
+      profileStack.axis = .horizontal
+      profileStack.alignment = .center
+      profileStack.spacing = 16
+
+      let dateStack = UIStackView(
+          arrangedSubviews: [
+              iconCalendar,
+              dateLabel
+          ]
+      )
+
+      dateStack.axis = .horizontal
+      dateStack.spacing = 6
+      dateStack.alignment = .center
+
+      let timeStack = UIStackView(
+          arrangedSubviews: [
+              iconClock,
+              timeLabel
+          ]
+      )
+
+      timeStack.axis = .horizontal
+      timeStack.spacing = 6
+      timeStack.alignment = .center
+
+      let dateTimeStack = UIStackView(
+          arrangedSubviews: [
+              dateStack,
+              timeStack
+          ]
+      )
+
+      dateTimeStack.axis = .horizontal
+      dateTimeStack.spacing = 12
+      dateTimeStack.alignment = .center
+
+      let informationStack = UIStackView(
+          arrangedSubviews: [
+              priceLabel,
+              statusLabel,
+              paymentStatusLabel
+          ]
+      )
+
+      informationStack.axis = .vertical
+      informationStack.spacing = 6
+      informationStack.alignment = .fill
+
+      let spacer = UIView()
+
+      let buttonsStack = UIStackView(
+          arrangedSubviews: [
+              loginMeetBtn,
+              spacer,
+              menuBtn
+          ]
+      )
+
+      buttonsStack.axis = .horizontal
+      buttonsStack.spacing = 8
+      buttonsStack.alignment = .center
+
+      menuBtn.isHidden = false
+      buttonsStack.isHidden = false
+
+      // Se habilitarán cuando implementemos las acciones.
+
+      let globalStack = UIStackView(
+          arrangedSubviews: [
+              profileStack,
+              dateTimeStack,
+              informationStack,
+              buttonsStack
+          ]
+      )
+
+      globalStack.axis = .vertical
+      globalStack.alignment = .fill
+      globalStack.spacing = 12
+
+      globalStack.translatesAutoresizingMaskIntoConstraints = false
+
+      contentView.addSubview(globalStack)
+
+      NSLayoutConstraint.activate([
+
+          globalStack.topAnchor.constraint(
+              equalTo: contentView.topAnchor,
+              constant: 16
+          ),
+
+          globalStack.leadingAnchor.constraint(
+              equalTo: contentView.leadingAnchor,
+              constant: 16
+          ),
+
+          globalStack.trailingAnchor.constraint(
+              equalTo: contentView.trailingAnchor,
+              constant: -16
+          ),
+
+          globalStack.bottomAnchor.constraint(
+              equalTo: contentView.bottomAnchor,
+              constant: -16
+          )
+      ])
+  }
+  
+  // MARK: - CONFIGURAR CITA
+
+  func configure(with appointment: AppointmentResponseModel) {
+      currentAppointment = appointment
+      appointmentId = appointment.idAppointment
+
+      // MARK: - INFORMACIÓN DEL ABOGADO
+
+      userNameLabel.text = appointment.lawyer?.user.name ?? "Abogado"
+
+      userImage.image = UIImage(named: "abog")
+
+      // MARK: - MODALIDAD
+
+      specialityLabel.text = "Modalidad:"
+
+      switch appointment.modality {
+
+      case "VIRTUAL":
+
+          lawCategoryLabel.text = "Virtual"
+
+      case "IN_PERSON":
+
+          lawCategoryLabel.text = "Presencial"
+
+      default:
+
+          lawCategoryLabel.text = "No especificada"
+      }
+
+      // MARK: - FECHA
+
+      let dateFormatter = DateFormatter()
+
+      dateFormatter.locale = Locale(identifier: "es_CO")
+
+      dateFormatter.timeZone = TimeZone(
+          identifier: "America/Bogota"
+      )
+
+      dateFormatter.dateFormat = "dd/MM/yy"
+
+      dateLabel.text = dateFormatter.string(
+          from: appointment.startTime
+      )
+
+      // MARK: - HORARIO
+
+      let timeFormatter = DateFormatter()
+
+      timeFormatter.locale = Locale(identifier: "es_CO")
+
+      timeFormatter.timeZone = TimeZone(
+          identifier: "America/Bogota"
+      )
+
+      timeFormatter.dateFormat = "HH:mm"
+
+      let startTime = timeFormatter.string(
+          from: appointment.startTime
+      )
+
+      let finalTime = timeFormatter.string(
+          from: appointment.finalHour
+      )
+
+      timeLabel.text = "\(startTime) - \(finalTime)"
+
+      // MARK: - PRECIO
+
+      let formatter = NumberFormatter()
+
+      formatter.numberStyle = .decimal
+
+      formatter.locale = Locale(identifier: "es_CO")
+
+      formatter.maximumFractionDigits = 0
+
+      let formattedPrice = formatter.string(
+          from: NSNumber(value: appointment.price)
+      ) ?? "\(appointment.price)"
+
+      let duration = appointment.durationHours == 1
+          ? "1 hora"
+          : "\(appointment.durationHours) horas"
+
+      priceLabel.text = "$\(formattedPrice) COP · \(duration)"
+
+      // MARK: - ESTADO DE LA CITA
+
+      switch appointment.appointmentStatus {
+
+      case "PENDING":
+
+          statusLabel.text = "Cita pendiente"
+
+          statusLabel.textColor = .systemOrange
+
+      case "CONFIRMED":
+
+          statusLabel.text = "Cita confirmada"
+
+          statusLabel.textColor = .systemGreen
+
+      case "CONCLUDED":
+
+          statusLabel.text = "Cita finalizada"
+
+          statusLabel.textColor = .secondaryLabel
+
+      case "CANCELLED":
+
+          statusLabel.text = "Cita cancelada"
+
+          statusLabel.textColor = .systemRed
+
+      default:
+
+          statusLabel.text = "Estado no disponible"
+
+          statusLabel.textColor = .secondaryLabel
+      }
+
+      configurePaymentStatus(with: appointment)
     
-    let specialityStack = UIStackView(arrangedSubviews: [
-      specialityLabel,
-      lawCategoryLabel
-    ])
-    specialityStack.axis = .horizontal
-    specialityStack.spacing = 3
-    specialityStack.distribution = .fillProportionally
-    specialityStack.alignment = .center
-    specialityStack.translatesAutoresizingMaskIntoConstraints = false
+      updateConferenceButton()
+  }
+  
+  // MARK: - ESTADO DEL PAGO
+  private func configurePaymentStatus(with appointment: AppointmentResponseModel) {
+
+      let approvedAmount = appointment.payments
+          .filter {
+              $0.paymentStatus == "pago aprobado"
+          }
+          .reduce(0.0) {
+              $0 + Double($1.amount)
+          }
+
+      let paymentStatuses = appointment.payments.map {
+          $0.paymentStatus
+      }
+
+      if approvedAmount >= Double(appointment.price),
+         appointment.price > 0 {
+
+          paymentStatusLabel.text = "Pago aprobado"
+
+          paymentStatusLabel.textColor = .systemGreen
+
+      } else if paymentStatuses.contains(
+          "pendiente de pago presencial"
+      ) {
+
+          paymentStatusLabel.text = "Pendiente de pago presencial"
+
+          paymentStatusLabel.textColor = .systemOrange
+
+      } else if paymentStatuses.contains(
+          "procesando pago"
+      ) {
+
+          paymentStatusLabel.text = "Procesando pago"
+
+          paymentStatusLabel.textColor = .systemOrange
+
+      } else if paymentStatuses.contains(
+          "pago pendiente"
+      ) {
+
+          paymentStatusLabel.text = "Pago pendiente"
+
+          paymentStatusLabel.textColor = .systemOrange
+
+      } else if approvedAmount > 0 {
+
+          paymentStatusLabel.text = "Pago parcial"
+
+          paymentStatusLabel.textColor = .systemOrange
+
+      } else if paymentStatuses.contains(
+          "pago rechazado"
+      ) {
+
+          paymentStatusLabel.text = "Pago rechazado"
+
+          paymentStatusLabel.textColor = .systemRed
+
+      } else if paymentStatuses.contains(
+          "pago reembolsado"
+      ) {
+
+          paymentStatusLabel.text = "Pago reembolsado"
+
+          paymentStatusLabel.textColor = .secondaryLabel
+
+      } else {
+
+          paymentStatusLabel.text = "Pendiente de pago"
+
+          paymentStatusLabel.textColor = .systemOrange
+      }
+  }
+  
+  override func prepareForReuse() {
+      super.prepareForReuse()
+
+      appointmentId = nil
+
+      delegate = nil
+
+      userNameLabel.text = nil
+
+      lawCategoryLabel.text = nil
+
+      dateLabel.text = nil
+
+      timeLabel.text = nil
+
+      priceLabel.text = nil
+
+      statusLabel.text = nil
+
+      paymentStatusLabel.text = nil
     
-    
-    let nameScpecialityStack = UIStackView(arrangedSubviews: [
-      userNameLabel,
-      specialityStack
-    ])
-    nameScpecialityStack.axis = .vertical
-    nameScpecialityStack.alignment = .leading
-    nameScpecialityStack.spacing = 4
-    nameScpecialityStack.translatesAutoresizingMaskIntoConstraints = false
-    
-    let dateStack = UIStackView(arrangedSubviews: [
-      iconCalendar,
-      dateLabel
-    ])
-    dateStack.axis = .horizontal
-    dateStack.spacing = 6
-    dateStack.alignment = .center
-    dateStack.translatesAutoresizingMaskIntoConstraints = false
-    
-    let timeStack = UIStackView(arrangedSubviews: [
-      iconClock,
-      timeLabel
-    ])
-    timeStack.axis = .horizontal
-    timeStack.spacing = 6
-    timeStack.alignment = .center
-    timeStack.translatesAutoresizingMaskIntoConstraints = false
-    
-    contentView.addSubview(userImage)
-    contentView.addSubview(nameScpecialityStack)
-    contentView.addSubview(dateStack)
-    contentView.addSubview(timeStack)
-    contentView.addSubview(loginMeetBtn)
-    contentView.addSubview(menuBtn)
-    
-    
-    NSLayoutConstraint.activate([
-      userImage.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 16),
-      userImage.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
-      
-      
-      nameScpecialityStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 16),
-      nameScpecialityStack.leadingAnchor.constraint(equalTo: userImage.trailingAnchor, constant: 16),
-      nameScpecialityStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
-      
-      
-      dateStack.topAnchor.constraint(equalTo: nameScpecialityStack.bottomAnchor, constant: 20),
-      dateStack.leadingAnchor.constraint(equalTo: userImage.leadingAnchor, constant: 75),
-      
-      
-      timeStack.topAnchor.constraint(equalTo: nameScpecialityStack.bottomAnchor, constant: 20),
-      timeStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
-      timeStack.leadingAnchor.constraint(equalTo: dateStack.trailingAnchor, constant: 16),
-      
-      loginMeetBtn.topAnchor.constraint(equalTo: dateStack.bottomAnchor, constant: 16),
-      loginMeetBtn.trailingAnchor.constraint(equalTo: menuBtn.leadingAnchor, constant: -8),
-      loginMeetBtn.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
-      loginMeetBtn.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16),
-      
-      menuBtn.topAnchor.constraint(equalTo: dateStack.bottomAnchor, constant:16),
-      menuBtn.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
-      menuBtn.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -32),
-    
-    ])
+      currentAppointment = nil
+      loginMeetBtn.isHidden = true
+      loginMeetBtn.isEnabled = false
   }
   
   @objc func dipTapLoginVideoConference() {
-    print("ok")
+
+      updateConferenceButton()
+
+      guard !loginMeetBtn.isHidden,
+            let appointment = currentAppointment,
+            let url = conferenceURL(for: appointment) else {
+          return
+      }
+
+      UIApplication.shared.open(url)
   }
   
   @objc func didpTapAppoinmentCancelled() {
-    delegate?.didTapOnCancelAppointmentBtn()
+
+      guard let appointmentId = appointmentId else {
+          return
+      }
+
+      delegate?.didTapOnCancelAppointmentBtn(
+        ppointmentId: appointmentId
+      )
   }
-  
+
   @objc func dipTapRescheduleAppointment() {
-    delegate?.didTapOnRescheduleAppointmentBtn()
+
+      guard let appointmentId = appointmentId else {
+          return
+      }
+
+      delegate?.didTapOnRescheduleAppointmentBtn(
+          appointmentId: appointmentId
+      )
   }
-  
+
   @objc func dipTapScheduleAppointment() {
-    delegate?.didTapOnScheduleANewAppointmentBtn()
+
+      guard let appointmentId = appointmentId else {
+          return
+      }
+
+      delegate?.didTapOnScheduleANewAppointmentBtn(
+          appointmentId: appointmentId
+      )
   }
  
   
   @objc func dipTapMenuTapped() {
     
+  }
+  
+  func updateConferenceButton() {
+
+      guard let appointment = currentAppointment else {
+          loginMeetBtn.isHidden = true
+          return
+      }
+
+      let now = Date()
+
+      let availableFrom = appointment.startTime
+          .addingTimeInterval(-3600)
+
+      let isVirtual = appointment.modality == "VIRTUAL"
+
+      let isConfirmed =
+          appointment.appointmentStatus == "CONFIRMED"
+
+      let isWithinTime =
+          now >= availableFrom &&
+          now < appointment.finalHour
+
+      loginMeetBtn.isHidden = !(
+          isVirtual &&
+          isConfirmed &&
+          isWithinTime
+      )
+
+      loginMeetBtn.isEnabled =
+          conferenceURL(for: appointment) != nil
+  }
+
+  private func conferenceURL(
+      for appointment: AppointmentResponseModel
+  ) -> URL? {
+
+      guard let value = appointment.urlConference,
+            let url = URL(string: value),
+            url.scheme?.lowercased() == "https",
+            url.host != nil else {
+
+          return nil
+      }
+
+      return url
   }
   
 }

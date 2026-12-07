@@ -65,34 +65,48 @@ class HeaderCollectionViewCell: UICollectionViewCell {
   }
   
   private func setUpUI() {
-    
-    let headerStack = UIStackView(arrangedSubviews: [
-      headerLabel,
-      historyBtn
-    ])
-    headerStack.axis = .horizontal
-    headerStack.spacing = 16
-    headerStack.translatesAutoresizingMaskIntoConstraints = false
-    
-    contentView.addSubview(headerLabel)
-    contentView.addSubview(historyBtn)
-    
-    NSLayoutConstraint.activate([
-      headerLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
-      headerLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 18),
-      
-      historyBtn.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
-      historyBtn.leadingAnchor.constraint(equalTo: headerLabel.trailingAnchor),
-      historyBtn.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
-      
-      
-    ])
-      
-      
-      
-     
-  
-    
+
+      let headerStack = UIStackView(
+          arrangedSubviews: [
+              headerLabel,
+              historyBtn
+          ]
+      )
+
+      headerStack.axis = .horizontal
+
+      headerStack.alignment = .center
+
+      headerStack.distribution = .fill
+
+      headerStack.spacing = 8
+
+      headerStack.translatesAutoresizingMaskIntoConstraints = false
+
+      contentView.addSubview(headerStack)
+
+      NSLayoutConstraint.activate([
+
+          headerStack.topAnchor.constraint(
+              equalTo: contentView.topAnchor,
+              constant: 8
+          ),
+
+          headerStack.leadingAnchor.constraint(
+              equalTo: contentView.leadingAnchor,
+              constant: 2
+          ),
+
+          headerStack.trailingAnchor.constraint(
+              equalTo: contentView.trailingAnchor,
+              constant: -2
+          ),
+
+          headerStack.bottomAnchor.constraint(
+              equalTo: contentView.bottomAnchor,
+              constant: -8
+          )
+      ])
   }
   
 
@@ -102,8 +116,10 @@ class HeaderCollectionViewCell: UICollectionViewCell {
     print("ok")
   }
   
-  func configure(with title: String) {
-    headerLabel.text = title
+  func configure(with title: String, showsHistory: Bool = true) {
+
+      headerLabel.text = title
+      historyBtn.isHidden = !showsHistory
   }
   
   
