@@ -9,7 +9,9 @@ import UIKit
 
 protocol AppointmentClientCoordinatorDelegate: AnyObject {
 
-    func appointmentsCoordinatorDidRequestReSchedule(_ coordinator: AppointmentClientCoordinator)
+    func appointmentsCoordinatorDidRequestReSchedule(
+        _ coordinator: AppointmentClientCoordinator
+    )
 }
 
 class AppointmentClientCoordinator: Coordinator {
@@ -20,10 +22,14 @@ class AppointmentClientCoordinator: Coordinator {
 
     weak var delegate: AppointmentClientCoordinatorDelegate?
 
-    init(navigationController: UINavigationController? = nil) {
+    init(
+        navigationController: UINavigationController? = nil
+    ) {
 
         self.navigationController = navigationController
     }
+
+    // MARK: - START
 
     func start() {
 
@@ -34,13 +40,29 @@ class AppointmentClientCoordinator: Coordinator {
         }
     }
 
+    // MARK: - HISTORIAL DE CITAS
+
+    func goToAppointmentHistory() {
+
+        let historyVC =
+            AppointmentHistoryCollectionViewController()
+
+        historyVC.coordinator = self
+
+        navigationController?.pushViewController(
+            historyVC,
+            animated: true
+        )
+    }
+
     // MARK: - REAGENDAR CITA
 
     func goToRescheduleAppointment(
         appointment: AppointmentResponseModel
     ) {
 
-        let scheduleVC = AppointmentScheduleCollectionViewController()
+        let scheduleVC =
+            AppointmentScheduleCollectionViewController()
 
         scheduleVC.lawyerId = appointment.idLawyer
 
@@ -49,6 +71,7 @@ class AppointmentClientCoordinator: Coordinator {
         scheduleVC.onRescheduleSuccess = { [weak self] in
 
             guard let self = self else {
+
                 return
             }
 
@@ -83,7 +106,8 @@ class AppointmentClientCoordinator: Coordinator {
 
 // MARK: - BOOKING COORDINATOR DELEGATE
 
-extension AppointmentClientCoordinator: BookingCoordinatorDelegate {
+extension AppointmentClientCoordinator:
+    BookingCoordinatorDelegate {
 
     func bookingCoordinatorDidFinishWithSuccess(
         _ coordinator: BookingCoordinator
@@ -91,6 +115,8 @@ extension AppointmentClientCoordinator: BookingCoordinatorDelegate {
 
         bookingCoordinator = nil
 
-        delegate?.appointmentsCoordinatorDidRequestReSchedule(self)
+        delegate?.appointmentsCoordinatorDidRequestReSchedule(
+            self
+        )
     }
 }

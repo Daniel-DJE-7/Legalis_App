@@ -35,6 +35,7 @@
 		8D3960E82FEC6E6F00ECE276 /* AppointmentNavItemCollectionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3960E72FEC6E6F00ECE276 /* AppointmentNavItemCollectionViewController.swift */; };
 		8D3960EA2FEC94DB00ECE276 /* CalendarCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3960E92FEC94DB00ECE276 /* CalendarCollectionViewCell.swift */; };
 		8D3960EE2FEC960300ECE276 /* AppointmentScheduleCollectionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3960ED2FEC960300ECE276 /* AppointmentScheduleCollectionViewController.swift */; };
+		8D3F742D30C8B1D400DB7740 /* AppointmentHistoryCollectionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3F742C30C8B1D400DB7740 /* AppointmentHistoryCollectionViewController.swift */; };
 		8D40DFE42FEF2D98009373A9 /* ModalityCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D40DFE32FEF2D98009373A9 /* ModalityCollectionViewCell.swift */; };
 		8D40DFE62FEF4FEC009373A9 /* ContinueButtonCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D40DFE52FEF4FEC009373A9 /* ContinueButtonCollectionViewCell.swift */; };
 		8D419C712FEAE0B900FDCDDB /* RatingCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D419C702FEAE0B900FDCDDB /* RatingCollectionViewCell.swift */; };
@@ -224,6 +225,7 @@
 		8D3960E72FEC6E6F00ECE276 /* AppointmentNavItemCollectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppointmentNavItemCollectionViewController.swift; sourceTree = "<group>"; };
 		8D3960E92FEC94DB00ECE276 /* CalendarCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarCollectionViewCell.swift; sourceTree = "<group>"; };
 		8D3960ED2FEC960300ECE276 /* AppointmentScheduleCollectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppointmentScheduleCollectionViewController.swift; sourceTree = "<group>"; };
+		8D3F742C30C8B1D400DB7740 /* AppointmentHistoryCollectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppointmentHistoryCollectionViewController.swift; sourceTree = "<group>"; };
 		8D40DFE32FEF2D98009373A9 /* ModalityCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModalityCollectionViewCell.swift; sourceTree = "<group>"; };
 		8D40DFE52FEF4FEC009373A9 /* ContinueButtonCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueButtonCollectionViewCell.swift; sourceTree = "<group>"; };
 		8D419C702FEAE0B900FDCDDB /* RatingCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingCollectionViewCell.swift; sourceTree = "<group>"; };
@@ -671,6 +673,7 @@
 			children = (
 				8D3960EC2FEC959000ECE276 /* AppointmentScheduleController */,
 				8D3960E72FEC6E6F00ECE276 /* AppointmentNavItemCollectionViewController.swift */,
+				8D3F742C30C8B1D400DB7740 /* AppointmentHistoryCollectionViewController.swift */,
 			);
 			path = AppointmentViewController;
 			sourceTree = "<group>";
@@ -1323,6 +1326,7 @@
 				8D84E11630B0EE1000273A23 /* PendingCashPaymentViewController.swift in Sources */,
 				8D4EA18A3005526200AAB230 /* NewConversationsViewController.swift in Sources */,
 				8DB540402FA56CEE00D8DB72 /* UIView+Layout.swift in Sources */,
+				8D3F742D30C8B1D400DB7740 /* AppointmentHistoryCollectionViewController.swift in Sources */,
 				8DC2A2E12FFEE4C6004AC3B1 /* MyAccountLawyerTableViewCell.swift in Sources */,
 				8D3960E62FEC6E0700ECE276 /* AppointmentCollectionViewCell.swift in Sources */,
 				8DB159222FF2BDA700EC6B14 /* PaymentSummaryCollectionViewController.swift in Sources */,

@@ -7,6 +7,11 @@
 
 import UIKit
 
+enum AppointmentCellDisplayMode {
+    case upcoming
+    case history
+}
+
 protocol ListClientsAppointmentsCollectionViewCellDelegate: AnyObject {
     func didTapOnCancelAppointmentBtn(appointmentId: Int)
     func didTapOnRescheduleAppointmentBtn(appointmentId: Int)
@@ -21,6 +26,7 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
   private(set) var appointmentId: Int?
   
   private var currentAppointment: AppointmentResponseModel?
+  private var displayMode: AppointmentCellDisplayMode = .upcoming
 
   private let priceLabel: UILabel = {
       let label = UILabel()
@@ -215,23 +221,6 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
           alpha: 1
       )
 
-      let cancelAppointment = UIAction(
-          title: "Cancelar cita",
-          image: UIImage(systemName: "xmark"),
-          attributes: .destructive
-      ) { [weak self] _ in
-
-          self?.didpTapAppoinmentCancelled()
-      }
-
-      let reschedule = UIAction(
-          title: "Reagendar cita",
-          image: UIImage(systemName: "calendar")
-      ) { [weak self] _ in
-
-          self?.dipTapRescheduleAppointment()
-      }
-
       let newAppointment = UIAction(
           title: "Agendar nueva cita",
           image: UIImage(
@@ -242,13 +231,43 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
           self?.dipTapScheduleAppointment()
       }
 
-      menuBtn.menu = UIMenu(
-          children: [
-              reschedule,
-              newAppointment,
-              cancelAppointment
-          ]
-      )
+      switch displayMode {
+
+      case .upcoming:
+
+          let cancelAppointment = UIAction(
+              title: "Cancelar cita",
+              image: UIImage(systemName: "xmark"),
+              attributes: .destructive
+          ) { [weak self] _ in
+
+              self?.didpTapAppoinmentCancelled()
+          }
+
+          let reschedule = UIAction(
+              title: "Reagendar cita",
+              image: UIImage(systemName: "calendar")
+          ) { [weak self] _ in
+
+              self?.dipTapRescheduleAppointment()
+          }
+
+          menuBtn.menu = UIMenu(
+              children: [
+                  reschedule,
+                  newAppointment,
+                  cancelAppointment
+              ]
+          )
+
+      case .history:
+
+          menuBtn.menu = UIMenu(
+              children: [
+                  newAppointment
+              ]
+          )
+      }
 
       menuBtn.showsMenuAsPrimaryAction = true
   }
@@ -395,9 +414,15 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
   
   // MARK: - CONFIGURAR CITA
 
-  func configure(with appointment: AppointmentResponseModel) {
+  func configure(with appointment: AppointmentResponseModel, displayMode: AppointmentCellDisplayMode = .upcoming) {
+
+      self.displayMode = displayMode
+
       currentAppointment = appointment
+
       appointmentId = appointment.idAppointment
+
+      configureActionOfMenuBtnOptions()
 
       // MARK: - INFORMACIÓN DEL ABOGADO
 
@@ -537,6 +562,17 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
           $0.paymentStatus
       }
 
+      if appointment.appointmentStatus == "CANCELLED",
+         approvedAmount == 0,
+         paymentStatuses.contains("pago cancelado") {
+
+          paymentStatusLabel.text = "Pago cancelado"
+
+          paymentStatusLabel.textColor = .secondaryLabel
+
+          return
+      }
+    
       if approvedAmount >= Double(appointment.price),
          appointment.price > 0 {
 
@@ -605,6 +641,10 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
 
       delegate = nil
 
+      currentAppointment = nil
+
+      displayMode = .upcoming
+
       userNameLabel.text = nil
 
       lawCategoryLabel.text = nil
@@ -618,10 +658,12 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
       statusLabel.text = nil
 
       paymentStatusLabel.text = nil
-    
-      currentAppointment = nil
+
       loginMeetBtn.isHidden = true
+
       loginMeetBtn.isEnabled = false
+
+      menuBtn.menu = nil
   }
   
   @objc func dipTapLoginVideoConference() {
@@ -677,8 +719,13 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
   
   func updateConferenceButton() {
 
-      guard let appointment = currentAppointment else {
+      guard displayMode == .upcoming,
+            let appointment = currentAppointment else {
+
           loginMeetBtn.isHidden = true
+
+          loginMeetBtn.isEnabled = false
+
           return
       }
 
@@ -703,6 +750,7 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
       )
 
       loginMeetBtn.isEnabled =
+          !loginMeetBtn.isHidden &&
           conferenceURL(for: appointment) != nil
   }
 

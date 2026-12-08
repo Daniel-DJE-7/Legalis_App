@@ -1015,15 +1015,15 @@ extension AppointmentNavItemCollectionViewController: UICollectionViewDelegateFl
         }
     }
 
-    override func collectionView(
-        _ collectionView: UICollectionView,
-        viewForSupplementaryElementOfKind kind: String,
-        at indexPath: IndexPath
-    ) -> UICollectionReusableView {
+  override func collectionView(
+      _ collectionView: UICollectionView,
+      viewForSupplementaryElementOfKind kind: String,
+      at indexPath: IndexPath
+  ) -> UICollectionReusableView {
 
-        guard kind == UICollectionView.elementKindSectionHeader,
+      guard kind == UICollectionView.elementKindSectionHeader,
 
-              let header = collectionView.dequeueReusableSupplementaryView(
+            let header = collectionView.dequeueReusableSupplementaryView(
 
                 ofKind: kind,
 
@@ -1032,18 +1032,32 @@ extension AppointmentNavItemCollectionViewController: UICollectionViewDelegateFl
 
                 for: indexPath
 
-              ) as? HeaderCollectionViewCell else {
+            ) as? HeaderCollectionViewCell else {
 
-            return UICollectionReusableView()
-        }
+          return UICollectionReusableView()
+      }
 
-        header.configure(
-            with: headerTitle,
-            showsHistory: false
-        )
+      header.configure(
+          with: headerTitle,
+          showsHistory: true
+      )
 
-        return header
-    }
+      header.onHistoryTapped = { [weak self] in
+
+          guard let self = self,
+
+                !self.isCancellingAppointment,
+
+                SessionManager.shared.clientId != nil else {
+
+              return
+          }
+
+          self.coordinator?.goToAppointmentHistory()
+      }
+
+      return header
+  }
 }
 
 // MARK: - CALENDAR DELEGATE
