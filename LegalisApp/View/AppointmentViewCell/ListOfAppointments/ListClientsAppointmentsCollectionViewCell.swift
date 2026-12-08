@@ -8,7 +8,7 @@
 import UIKit
 
 protocol ListClientsAppointmentsCollectionViewCellDelegate: AnyObject {
-    func didTapOnCancelAppointmentBtn(ppointmentId: Int)
+    func didTapOnCancelAppointmentBtn(appointmentId: Int)
     func didTapOnRescheduleAppointmentBtn(appointmentId: Int)
     func didTapOnScheduleANewAppointmentBtn(appointmentId: Int)
 }
@@ -644,7 +644,7 @@ class ListClientsAppointmentsCollectionViewCell: UICollectionViewCell {
       }
 
       delegate?.didTapOnCancelAppointmentBtn(
-        ppointmentId: appointmentId
+        appointmentId: appointmentId
       )
   }
 

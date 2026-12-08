@@ -34,7 +34,7 @@ class AppointmentNavItemCollectionViewController: CoreCollectionViewController {
     private var appointmentsTask: Task<Void, Never>?
 
     private var isLoadingAppointments = false
-
+    private var isCancellingAppointment = false
     private var loadingError: String?
 
     private let calendar: Calendar = {
@@ -270,7 +270,10 @@ class AppointmentNavItemCollectionViewController: CoreCollectionViewController {
             return
         }
 
-        guard !isLoadingAppointments else {
+        guard !isLoadingAppointments,
+              !isCancellingAppointment else {
+
+            collectionView.refreshControl?.endRefreshing()
 
             return
         }
@@ -520,6 +523,245 @@ class AppointmentNavItemCollectionViewController: CoreCollectionViewController {
         present(alert, animated: true)
     }
 
+  
+  // MARK: - CONFIRMAR CANCELACIÓN
+
+  private func confirmCancellation(appointmentId: Int) {
+
+      guard !isCancellingAppointment,
+            !isLoadingAppointments,
+            presentedViewController == nil else {
+
+          return
+      }
+
+      guard let clientId = SessionManager.shared.clientId,
+
+            let appointment = appointments.first(where: {
+                $0.idAppointment == appointmentId &&
+                $0.idClient == clientId
+            }) else {
+
+          showCancellationError(
+              "No se encontró la cita."
+          )
+
+          return
+      }
+
+      guard appointment.appointmentStatus == "PENDING" ||
+            appointment.appointmentStatus == "CONFIRMED" else {
+
+          showCancellationError(
+              "Esta cita ya no se puede cancelar."
+          )
+
+          return
+      }
+
+      // Protección temporal hasta integrar la gestión
+      // de cancelaciones y reembolsos de pagos.
+
+    let hasPendingOrApprovedPayment = appointment.payments.contains {
+
+        $0.paymentStatus == "pago aprobado" ||
+        $0.paymentStatus == "procesando pago" ||
+        $0.paymentStatus == "pago pendiente"
+    }
+
+      guard !hasPendingOrApprovedPayment else {
+
+          showCancellationError(
+              "Esta cita tiene un pago asociado que debe gestionarse antes de cancelar."
+          )
+
+          return
+      }
+
+      let lawyerName = appointment.lawyer?.user.name
+          ?? "el abogado"
+
+      let alert = UIAlertController(
+          title: "Cancelar cita",
+          message: """
+          ¿Estás seguro de que deseas cancelar tu cita con \(lawyerName)?
+
+          Esta acción no se puede deshacer.
+          """,
+          preferredStyle: .alert
+      )
+
+      alert.addAction(
+          UIAlertAction(
+              title: "Volver",
+              style: .cancel
+          )
+      )
+
+      alert.addAction(
+          UIAlertAction(
+              title: "Cancelar cita",
+              style: .destructive
+          ) { [weak self] _ in
+
+              self?.cancelAppointment(
+                  appointmentId: appointmentId
+              )
+          }
+      )
+
+      present(alert, animated: true)
+  }
+
+
+  // MARK: - CANCELAR CITA EN FASTAPI
+
+  private func cancelAppointment(
+      appointmentId: Int
+  ) {
+
+      guard !isCancellingAppointment,
+            !isLoadingAppointments,
+            let clientId = SessionManager.shared.clientId else {
+
+          return
+      }
+
+      let sessionIdentifier =
+          SessionManager.shared.sessionIdentifier
+
+      isCancellingAppointment = true
+
+      collectionView.isUserInteractionEnabled = false
+
+      Task { @MainActor [weak self] in
+
+          guard let self = self else {
+              return
+          }
+
+          do {
+
+              let response = try await APICaller.shared
+                  .cancelAppointment(
+                      appointmentId: appointmentId
+                  )
+
+              self.finishCancellingAppointment()
+
+              // Comprobar que la sesión sigue vigente.
+
+              guard SessionManager.shared.sessionIdentifier ==
+                      sessionIdentifier,
+
+                    SessionManager.shared.clientId == clientId else {
+
+                  return
+              }
+
+              // Validar la respuesta del backend.
+
+              guard response.idAppointment == appointmentId,
+
+                    response.idClient == clientId,
+
+                    response.appointmentStatus == "CANCELLED" else {
+
+                  throw APIError.invalidResponse
+              }
+
+              // Actualizar la cita localmente.
+
+              if let index = self.appointments.firstIndex(where: {
+
+                  $0.idAppointment == appointmentId
+
+              }) {
+
+                  self.appointments[index] = response
+              }
+
+              // Actualizar calendario y listado.
+
+              self.updateCalendarAndAppointments()
+
+              guard self.viewIfLoaded?.window != nil,
+
+                    self.presentedViewController == nil else {
+
+                  return
+              }
+
+              let alert = UIAlertController(
+                  title: "Cita cancelada",
+                  message: "Tu cita se ha cancelado correctamente.",
+                  preferredStyle: .alert
+              )
+
+              alert.addAction(
+                  UIAlertAction(
+                      title: "Aceptar",
+                      style: .default
+                  )
+              )
+
+              self.present(alert, animated: true)
+
+          } catch {
+
+              self.finishCancellingAppointment()
+
+              guard SessionManager.shared.sessionIdentifier ==
+                      sessionIdentifier,
+
+                    SessionManager.shared.clientId == clientId else {
+
+                  return
+              }
+
+              self.showCancellationError(
+                  error.localizedDescription
+              )
+          }
+      }
+  }
+
+
+  // MARK: - ERROR DE CANCELACIÓN
+
+  private func showCancellationError(_ message: String) {
+
+      guard viewIfLoaded?.window != nil,
+            presentedViewController == nil else {
+          return
+      }
+
+      let alert = UIAlertController(
+          title: "No se pudo cancelar la cita",
+          message: message,
+          preferredStyle: .alert
+      )
+
+      alert.addAction(
+          UIAlertAction(
+              title: "Aceptar",
+              style: .default
+          )
+      )
+
+      present(alert, animated: true)
+  }
+
+  // MARK: - FINALIZAR CANCELACIÓN
+
+  @MainActor
+  private func finishCancellingAppointment() {
+
+      isCancellingAppointment = false
+
+      collectionView.isUserInteractionEnabled = true
+  }
+  
     // MARK: - CONFIGURE LAYOUT
 
     private func configureLayout() {
@@ -833,17 +1075,29 @@ extension AppointmentNavItemCollectionViewController: CalendarCollectionViewCell
 
 // MARK: - APPOINTMENT CELL DELEGATE
 
-extension AppointmentNavItemCollectionViewController: ListClientsAppointmentsCollectionViewCellDelegate {
-  func didTapOnCancelAppointmentBtn(ppointmentId: Int) {
-    // Pendiente de implementar.
-  }
-  
-  func didTapOnRescheduleAppointmentBtn(appointmentId: Int) {
-    // Pendiente de implementar.
-  }
-  
-  func didTapOnScheduleANewAppointmentBtn(appointmentId: Int) {
-    // Pendiente de implementar.
-  }
+extension AppointmentNavItemCollectionViewController:
+    ListClientsAppointmentsCollectionViewCellDelegate {
 
+    func didTapOnCancelAppointmentBtn(
+        appointmentId: Int
+    ) {
+
+        confirmCancellation(
+            appointmentId: appointmentId
+        )
+    }
+
+    func didTapOnRescheduleAppointmentBtn(
+        appointmentId: Int
+    ) {
+
+        // Pendiente de implementar.
+    }
+
+    func didTapOnScheduleANewAppointmentBtn(
+        appointmentId: Int
+    ) {
+
+        // Pendiente de implementar.
+    }
 }
