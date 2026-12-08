@@ -1,0 +1,678 @@
+//
+//  LawyerAppointmentHistoryCollectionViewController.swift
+//  LegalisApp
+//
+//  Created by Daniel Figueredo on 8/12/26.
+//
+
+import UIKit
+
+private enum LawyerHistoryFilter: Int {
+    case all = 0
+    case concluded = 1
+    case cancelled = 2
+}
+
+@MainActor
+final class LawyerAppointmentHistoryCollectionViewController: CoreCollectionViewController {
+
+    // MARK: - PROPIEDADES
+
+    private var appointments: [AppointmentResponseModel] = []
+
+    private var filteredAppointments: [AppointmentResponseModel] = []
+
+    private var appointmentsTask: Task<Void, Never>?
+
+    private var isLoadingAppointments = false
+
+    private var loadingError: String?
+
+    private var selectedFilter: LawyerHistoryFilter = .all
+
+    // MARK: - FILTROS
+
+    private let filterControl: UISegmentedControl = {
+
+        let control = UISegmentedControl(
+
+            items: [
+                "Todas",
+                "Finalizadas",
+                "Canceladas"
+            ]
+        )
+
+        control.selectedSegmentIndex = 0
+
+        control.selectedSegmentTintColor = UIColor(
+
+            red: 0,
+
+            green: 0.137,
+
+            blue: 0.295,
+
+            alpha: 1
+        )
+
+        control.setTitleTextAttributes(
+
+            [.foregroundColor: UIColor.white],
+
+            for: .selected
+        )
+
+        control.translatesAutoresizingMaskIntoConstraints = false
+
+        return control
+    }()
+
+    private let emptyStateLabel: UILabel = {
+
+        let label = UILabel()
+
+        label.font = UIFont(
+
+            name: "Inter-Regular",
+
+            size: 15
+
+        ) ?? .systemFont(ofSize: 15)
+
+        label.textColor = .secondaryLabel
+
+        label.textAlignment = .center
+
+        label.numberOfLines = 0
+
+        label.isHidden = true
+
+        label.translatesAutoresizingMaskIntoConstraints = false
+
+        return label
+    }()
+
+    private let loadingIndicator = UIActivityIndicatorView(
+        style: .medium
+    )
+
+    // MARK: - VIEW DID LOAD
+
+    override func viewDidLoad() {
+
+        super.viewDidLoad()
+
+        view.backgroundColor = .systemGray6
+
+        collectionView.backgroundColor = .systemGray6
+
+        collectionView.alwaysBounceVertical = true
+
+        navigationItem.title = "Historial de citas"
+
+        navigationItem.largeTitleDisplayMode = .never
+
+        registerCells()
+
+        configureLayout()
+
+        configureFilters()
+
+        configureEmptyState()
+
+        configureRefreshControl()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+
+        super.viewWillAppear(animated)
+
+        loadAppointments()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+
+        super.viewDidDisappear(animated)
+
+        appointmentsTask?.cancel()
+
+        appointmentsTask = nil
+
+        isLoadingAppointments = false
+
+        loadingIndicator.stopAnimating()
+
+        collectionView.refreshControl?.endRefreshing()
+    }
+
+    override func viewDidLayoutSubviews() {
+
+        super.viewDidLayoutSubviews()
+
+        let collectionTop = filterControl.frame.maxY + 12
+
+        collectionView.frame = CGRect(
+
+            x: 0,
+
+            y: collectionTop,
+
+            width: view.bounds.width,
+
+            height: max(
+                0,
+                view.bounds.height - collectionTop
+            )
+        )
+    }
+
+    // MARK: - REGISTER CELLS
+
+    private func registerCells() {
+
+        collectionView.register(
+
+            ListLawyersAppointmentsCollectionViewCell.self,
+
+            forCellWithReuseIdentifier:
+                ListLawyersAppointmentsCollectionViewCell.identifier
+        )
+    }
+
+    // MARK: - CONFIGURAR FILTROS
+
+    private func configureFilters() {
+
+        filterControl.addTarget(
+
+            self,
+
+            action: #selector(filterDidChange),
+
+            for: .valueChanged
+        )
+
+        view.addSubview(filterControl)
+
+        NSLayoutConstraint.activate([
+
+            filterControl.topAnchor.constraint(
+
+                equalTo: view.safeAreaLayoutGuide.topAnchor,
+
+                constant: 12
+            ),
+
+            filterControl.leadingAnchor.constraint(
+
+                equalTo: view.leadingAnchor,
+
+                constant: 16
+            ),
+
+            filterControl.trailingAnchor.constraint(
+
+                equalTo: view.trailingAnchor,
+
+                constant: -16
+            ),
+
+            filterControl.heightAnchor.constraint(
+                equalToConstant: 36
+            )
+        ])
+    }
+
+    // MARK: - ESTADO VACÍO
+
+    private func configureEmptyState() {
+
+        loadingIndicator.translatesAutoresizingMaskIntoConstraints = false
+
+        loadingIndicator.hidesWhenStopped = true
+
+        view.addSubview(emptyStateLabel)
+
+        view.addSubview(loadingIndicator)
+
+        NSLayoutConstraint.activate([
+
+            emptyStateLabel.centerYAnchor.constraint(
+                equalTo: view.safeAreaLayoutGuide.centerYAnchor
+            ),
+
+            emptyStateLabel.leadingAnchor.constraint(
+
+                equalTo: view.leadingAnchor,
+
+                constant: 32
+            ),
+
+            emptyStateLabel.trailingAnchor.constraint(
+
+                equalTo: view.trailingAnchor,
+
+                constant: -32
+            ),
+
+            loadingIndicator.centerXAnchor.constraint(
+                equalTo: view.centerXAnchor
+            ),
+
+            loadingIndicator.centerYAnchor.constraint(
+                equalTo: view.safeAreaLayoutGuide.centerYAnchor
+            )
+        ])
+    }
+
+    // MARK: - REFRESH CONTROL
+
+    private func configureRefreshControl() {
+
+        let refreshControl = UIRefreshControl()
+
+        refreshControl.addTarget(
+
+            self,
+
+            action: #selector(refreshAppointments),
+
+            for: .valueChanged
+        )
+
+        collectionView.refreshControl = refreshControl
+    }
+
+    @objc private func refreshAppointments() {
+
+        loadAppointments()
+    }
+
+    // MARK: - CONSULTAR HISTORIAL
+
+    private func loadAppointments() {
+
+        guard !isLoadingAppointments else {
+
+            return
+        }
+
+        guard let lawyerId = SessionManager.shared.lawyerId else {
+
+            appointments = []
+
+            filteredAppointments = []
+
+            loadingError = "No hay una sesión de abogado activa."
+
+            finishLoading()
+
+            applyFilter()
+
+            return
+        }
+
+        let sessionIdentifier =
+            SessionManager.shared.sessionIdentifier
+
+        isLoadingAppointments = true
+
+        loadingError = nil
+
+        emptyStateLabel.isHidden = true
+
+        if appointments.isEmpty {
+
+            loadingIndicator.startAnimating()
+        }
+
+        appointmentsTask = Task { @MainActor [weak self] in
+
+            do {
+
+                let response = try await APICaller.shared
+                    .getAppointments()
+
+                try Task.checkCancellation()
+
+                guard let self = self else {
+
+                    return
+                }
+
+                guard SessionManager.shared.sessionIdentifier ==
+                        sessionIdentifier,
+
+                      SessionManager.shared.lawyerId == lawyerId else {
+
+                    self.appointments = []
+
+                    self.finishLoading()
+
+                    self.applyFilter()
+
+                    return
+                }
+
+                // Historial exclusivo del perfil abogado.
+
+                self.appointments = response.filter {
+
+                    $0.idLawyer == lawyerId &&
+
+                    (
+                        $0.appointmentStatus == "CONCLUDED" ||
+
+                        $0.appointmentStatus == "CANCELLED"
+                    )
+                }
+
+                self.appointments.sort {
+
+                    $0.startTime > $1.startTime
+                }
+
+                self.finishLoading()
+
+                self.applyFilter()
+
+            } catch {
+
+                guard !Task.isCancelled,
+
+                      let self = self else {
+
+                    return
+                }
+
+                self.finishLoading()
+
+                guard SessionManager.shared.sessionIdentifier ==
+                        sessionIdentifier,
+
+                      SessionManager.shared.lawyerId == lawyerId else {
+
+                    self.appointments = []
+
+                    self.applyFilter()
+
+                    return
+                }
+
+                if let apiError = error as? APIError {
+
+                    switch apiError {
+
+                    case .sessionExpired, .sessionChanged:
+
+                        self.appointments = []
+
+                        self.applyFilter()
+
+                        return
+
+                    default:
+
+                        break
+                    }
+                }
+
+                self.loadingError = error.localizedDescription
+
+                self.updateEmptyState()
+
+                self.showHistoryError(
+                    error.localizedDescription
+                )
+            }
+        }
+    }
+
+    private func finishLoading() {
+
+        isLoadingAppointments = false
+
+        appointmentsTask = nil
+
+        loadingIndicator.stopAnimating()
+
+        collectionView.refreshControl?.endRefreshing()
+    }
+
+    // MARK: - FILTRAR HISTORIAL
+
+    @objc private func filterDidChange() {
+
+        selectedFilter = LawyerHistoryFilter(
+
+            rawValue: filterControl.selectedSegmentIndex
+
+        ) ?? .all
+
+        applyFilter()
+    }
+
+    private func applyFilter() {
+
+        switch selectedFilter {
+
+        case .all:
+
+            filteredAppointments = appointments
+
+        case .concluded:
+
+            filteredAppointments = appointments.filter {
+
+                $0.appointmentStatus == "CONCLUDED"
+            }
+
+        case .cancelled:
+
+            filteredAppointments = appointments.filter {
+
+                $0.appointmentStatus == "CANCELLED"
+            }
+        }
+
+        collectionView.reloadData()
+
+        updateEmptyState()
+    }
+
+    // MARK: - ESTADO VACÍO
+
+    private func updateEmptyState() {
+
+        guard !isLoadingAppointments,
+
+              filteredAppointments.isEmpty else {
+
+            emptyStateLabel.isHidden = true
+
+            return
+        }
+
+        if loadingError != nil {
+
+            emptyStateLabel.text =
+                "No se pudo consultar el historial de citas."
+
+            emptyStateLabel.isHidden = false
+
+            return
+        }
+
+        switch selectedFilter {
+
+        case .all:
+
+            emptyStateLabel.text =
+                "Todavía no tienes citas en tu historial profesional."
+
+        case .concluded:
+
+            emptyStateLabel.text =
+                "Todavía no tienes citas finalizadas."
+
+        case .cancelled:
+
+            emptyStateLabel.text =
+                "No tienes citas canceladas."
+        }
+
+        emptyStateLabel.isHidden = false
+    }
+
+    // MARK: - MOSTRAR ERROR
+
+    private func showHistoryError(_ message: String) {
+
+        guard viewIfLoaded?.window != nil,
+
+              presentedViewController == nil else {
+
+            return
+        }
+
+        let alert = UIAlertController(
+
+            title: "No se pudo consultar el historial",
+
+            message: message,
+
+            preferredStyle: .alert
+        )
+
+        alert.addAction(
+
+            UIAlertAction(
+                title: "Cancelar",
+                style: .cancel
+            )
+        )
+
+        alert.addAction(
+
+            UIAlertAction(
+                title: "Reintentar",
+                style: .default
+            ) { [weak self] _ in
+
+                self?.loadAppointments()
+            }
+        )
+
+        present(alert, animated: true)
+    }
+
+    // MARK: - CONFIGURAR LAYOUT
+
+    private func configureLayout() {
+
+        let item = NSCollectionLayoutItem(
+
+            layoutSize: NSCollectionLayoutSize(
+
+                widthDimension: .fractionalWidth(1),
+
+                heightDimension: .estimated(200)
+            )
+        )
+
+        let group = NSCollectionLayoutGroup.vertical(
+
+            layoutSize: item.layoutSize,
+
+            subitems: [item]
+        )
+
+        let section = NSCollectionLayoutSection(
+            group: group
+        )
+
+        section.interGroupSpacing = 10
+
+        section.contentInsets = NSDirectionalEdgeInsets(
+
+            top: 8,
+
+            leading: 16,
+
+            bottom: 24,
+
+            trailing: 16
+        )
+
+        let layout = UICollectionViewCompositionalLayout(
+            section: section
+        )
+
+        collectionView.setCollectionViewLayout(
+
+            layout,
+
+            animated: false
+        )
+    }
+}
+
+// MARK: - COLLECTION VIEW DATA SOURCE
+
+extension LawyerAppointmentHistoryCollectionViewController:
+    UICollectionViewDelegateFlowLayout {
+
+    override func numberOfSections(
+        in collectionView: UICollectionView
+    ) -> Int {
+
+        return 1
+    }
+
+    override func collectionView(
+
+        _ collectionView: UICollectionView,
+
+        numberOfItemsInSection section: Int
+
+    ) -> Int {
+
+        return filteredAppointments.count
+    }
+
+    override func collectionView(
+
+        _ collectionView: UICollectionView,
+
+        cellForItemAt indexPath: IndexPath
+
+    ) -> UICollectionViewCell {
+
+        guard let cell = collectionView.dequeueReusableCell(
+
+            withReuseIdentifier:
+                ListLawyersAppointmentsCollectionViewCell.identifier,
+
+            for: indexPath
+
+        ) as? ListLawyersAppointmentsCollectionViewCell else {
+
+            return UICollectionViewCell()
+        }
+
+        let appointment = filteredAppointments[indexPath.item]
+
+        cell.layer.cornerRadius = 12
+
+        cell.layer.borderColor = UIColor.systemGray4.cgColor
+
+        cell.layer.borderWidth = 1
+
+        cell.backgroundColor = .white
+
+        cell.configure(with: appointment)
+
+        return cell
+    }
+}

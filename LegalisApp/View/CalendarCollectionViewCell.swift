@@ -491,7 +491,7 @@ final class CalendarCollectionViewCell: UICollectionViewCell {
                     textColor = .white
                 }
 
-            case .unavailable, .holiday:
+            case .unavailable:
 
                 // Día sin citas.
 
@@ -502,6 +502,17 @@ final class CalendarCollectionViewCell: UICollectionViewCell {
                 textColor = .systemGray3
 
                 fontWeight = .regular
+              
+            case .holiday:
+              // festivos
+
+              isEnabled = false
+
+              backgroundColor = .clear
+
+              textColor = .systemRed
+
+              fontWeight = .regular
             }
         }
 

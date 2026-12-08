@@ -7,24 +7,62 @@
 
 import UIKit
 
+@MainActor
 class HomeLawyerCoordinator: Coordinator {
-  
-  var navigationController: UINavigationController?
-  let userID: Int
-  
-  init(navigationController: UINavigationController? = nil, userID: Int) {
-    self.navigationController = navigationController
-    self.userID = userID
-  }
-  
-  func start() {
-    if let homeVC = navigationController?.viewControllers.first as? HomeLawyerViewController {
-      // Enviamos el ID del abogado a su pantalla Home.
-      homeVC.userID = userID
-      print("ID enviado a HomeLawyerViewController: \(userID)")
-    } else {
-      print("No se encontró HomeLawyerViewController en el NavigationController")
+
+    var navigationController: UINavigationController?
+
+    let userID: Int
+
+    init(
+
+        navigationController: UINavigationController? = nil,
+
+        userID: Int
+
+    ) {
+
+        self.navigationController = navigationController
+
+        self.userID = userID
     }
-  }
-  
+
+    // MARK: - START
+
+    func start() {
+
+        guard let homeVC = navigationController?
+            .viewControllers.first as? HomeLawyerViewController else {
+
+            print("No se encontró HomeLawyerViewController")
+
+            return
+        }
+
+        homeVC.userID = userID
+
+        homeVC.coordinator = self
+    }
+
+    // MARK: - HISTORIAL DEL ABOGADO
+
+    func goToAppointmentHistory() {
+
+        guard SessionManager.shared.lawyerId == userID else {
+
+            return
+        }
+
+        let historyVC =
+            LawyerAppointmentHistoryCollectionViewController()
+
+        historyVC.hidesBottomBarWhenPushed = true
+
+        navigationController?.pushViewController(
+
+            historyVC,
+
+            animated: true
+        )
+    }
 }

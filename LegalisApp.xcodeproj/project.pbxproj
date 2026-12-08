@@ -36,6 +36,7 @@
 		8D3960EA2FEC94DB00ECE276 /* CalendarCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3960E92FEC94DB00ECE276 /* CalendarCollectionViewCell.swift */; };
 		8D3960EE2FEC960300ECE276 /* AppointmentScheduleCollectionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3960ED2FEC960300ECE276 /* AppointmentScheduleCollectionViewController.swift */; };
 		8D3F742D30C8B1D400DB7740 /* AppointmentHistoryCollectionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3F742C30C8B1D400DB7740 /* AppointmentHistoryCollectionViewController.swift */; };
+		8D3F742F30C8B9A800DB7740 /* LawyerAppointmentHistoryCollectionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3F742E30C8B9A800DB7740 /* LawyerAppointmentHistoryCollectionViewController.swift */; };
 		8D40DFE42FEF2D98009373A9 /* ModalityCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D40DFE32FEF2D98009373A9 /* ModalityCollectionViewCell.swift */; };
 		8D40DFE62FEF4FEC009373A9 /* ContinueButtonCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D40DFE52FEF4FEC009373A9 /* ContinueButtonCollectionViewCell.swift */; };
 		8D419C712FEAE0B900FDCDDB /* RatingCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D419C702FEAE0B900FDCDDB /* RatingCollectionViewCell.swift */; };
@@ -167,7 +168,7 @@
 		8DC8A4C32FD746AA005AD39C /* HTMLText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DC8A4C22FD746AA005AD39C /* HTMLText.swift */; };
 		8DD5E373300930610093DA03 /* HeaderCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DD5E372300930610093DA03 /* HeaderCollectionViewCell.swift */; };
 		8DD5E375300995AE0093DA03 /* GreetingsHeaderCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DD5E374300995AE0093DA03 /* GreetingsHeaderCollectionViewCell.swift */; };
-		8DD5E37730099C900093DA03 /* ListeLawyersAppointmentsCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DD5E37630099C900093DA03 /* ListeLawyersAppointmentsCollectionViewCell.swift */; };
+		8DD5E37730099C900093DA03 /* ListLawyersAppointmentsCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DD5E37630099C900093DA03 /* ListLawyersAppointmentsCollectionViewCell.swift */; };
 		8DE1E43E30B4C14600F5CBCE /* LawyerScheduleModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE1E43D30B4C14600F5CBCE /* LawyerScheduleModel.swift */; };
 		8DE1E44030B5095500F5CBCE /* LawyerResponseModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE1E43F30B5095500F5CBCE /* LawyerResponseModel.swift */; };
 		8DE9898C2FE43D39001973E3 /* LawyersListCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE9898B2FE43D39001973E3 /* LawyersListCollectionViewCell.swift */; };
@@ -226,6 +227,7 @@
 		8D3960E92FEC94DB00ECE276 /* CalendarCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarCollectionViewCell.swift; sourceTree = "<group>"; };
 		8D3960ED2FEC960300ECE276 /* AppointmentScheduleCollectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppointmentScheduleCollectionViewController.swift; sourceTree = "<group>"; };
 		8D3F742C30C8B1D400DB7740 /* AppointmentHistoryCollectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppointmentHistoryCollectionViewController.swift; sourceTree = "<group>"; };
+		8D3F742E30C8B9A800DB7740 /* LawyerAppointmentHistoryCollectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LawyerAppointmentHistoryCollectionViewController.swift; sourceTree = "<group>"; };
 		8D40DFE32FEF2D98009373A9 /* ModalityCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModalityCollectionViewCell.swift; sourceTree = "<group>"; };
 		8D40DFE52FEF4FEC009373A9 /* ContinueButtonCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueButtonCollectionViewCell.swift; sourceTree = "<group>"; };
 		8D419C702FEAE0B900FDCDDB /* RatingCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingCollectionViewCell.swift; sourceTree = "<group>"; };
@@ -356,7 +358,7 @@
 		8DC8A4C22FD746AA005AD39C /* HTMLText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLText.swift; sourceTree = "<group>"; };
 		8DD5E372300930610093DA03 /* HeaderCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeaderCollectionViewCell.swift; sourceTree = "<group>"; };
 		8DD5E374300995AE0093DA03 /* GreetingsHeaderCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GreetingsHeaderCollectionViewCell.swift; sourceTree = "<group>"; };
-		8DD5E37630099C900093DA03 /* ListeLawyersAppointmentsCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListeLawyersAppointmentsCollectionViewCell.swift; sourceTree = "<group>"; };
+		8DD5E37630099C900093DA03 /* ListLawyersAppointmentsCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListLawyersAppointmentsCollectionViewCell.swift; sourceTree = "<group>"; };
 		8DE1E43D30B4C14600F5CBCE /* LawyerScheduleModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LawyerScheduleModel.swift; sourceTree = "<group>"; };
 		8DE1E43F30B5095500F5CBCE /* LawyerResponseModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LawyerResponseModel.swift; sourceTree = "<group>"; };
 		8DE9898B2FE43D39001973E3 /* LawyersListCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LawyersListCollectionViewCell.swift; sourceTree = "<group>"; };
@@ -602,6 +604,7 @@
 			children = (
 				8DA2F9EE2FCE2D2500E8E324 /* HomeLawyerViewController.swift */,
 				8D7A5E7C2FD87BCB00ACD94A /* HomeClientCollectionViewController.swift */,
+				8D3F742E30C8B9A800DB7740 /* LawyerAppointmentHistoryCollectionViewController.swift */,
 			);
 			path = HomeViewController;
 			sourceTree = "<group>";
@@ -815,7 +818,7 @@
 			children = (
 				8D4CA5CF3007DF5A00F8D949 /* ListClientsAppointmentsCollectionViewCell.swift */,
 				8DD5E372300930610093DA03 /* HeaderCollectionViewCell.swift */,
-				8DD5E37630099C900093DA03 /* ListeLawyersAppointmentsCollectionViewCell.swift */,
+				8DD5E37630099C900093DA03 /* ListLawyersAppointmentsCollectionViewCell.swift */,
 			);
 			path = ListOfAppointments;
 			sourceTree = "<group>";
@@ -1262,6 +1265,7 @@
 				8DE9898F2FE451ED001973E3 /* LawyerCardsModel.swift in Sources */,
 				8D436B872FBE6A9000429E60 /* NSMutableAttributedString.swift in Sources */,
 				8DA2ADF12FE19EAF00F88BC5 /* FilterSectionCollectionViewCell.swift in Sources */,
+				8D3F742F30C8B9A800DB7740 /* LawyerAppointmentHistoryCollectionViewController.swift in Sources */,
 				8D419C712FEAE0B900FDCDDB /* RatingCollectionViewCell.swift in Sources */,
 				8DF4DADB30533687008D1038 /* ChatLawyerCoordinator.swift in Sources */,
 				8D3960E82FEC6E6F00ECE276 /* AppointmentNavItemCollectionViewController.swift in Sources */,
@@ -1315,7 +1319,7 @@
 				8DEB0B002FD9DBC700873DB2 /* ConversationsTableViewController.swift in Sources */,
 				8DC2A2DF2FFEE1F6004AC3B1 /* MyAccountLawyerTableViewControllerViewController.swift in Sources */,
 				8D4EA18E3005539E00AAB230 /* AudioViewController.swift in Sources */,
-				8DD5E37730099C900093DA03 /* ListeLawyersAppointmentsCollectionViewCell.swift in Sources */,
+				8DD5E37730099C900093DA03 /* ListLawyersAppointmentsCollectionViewCell.swift in Sources */,
 				8D7FF25D2FF58F9900B53B87 /* MethodCollectionViewCell.swift in Sources */,
 				8D75F2423050C73100871A02 /* MainClientTabBarCoordinator.swift in Sources */,
 				8D7A5E7B2FD862E700ACD94A /* RegexParametersValidation.swift in Sources */,
