@@ -528,22 +528,25 @@ final class APICaller {
         )
     }
 
-    // MARK: - DISPONIBILIDAD DEL ABOGADO
+  // MARK: - DISPONIBILIDAD DEL ABOGADO
 
-    func getLawyerAvailability(
-        lawyerId: Int,
-        date: String
-    ) async throws -> LawyerAvailabilityModel {
+  func getLawyerAvailability(
+      lawyerId: Int,
+      date: String,
+      excludeAppointmentId: Int? = nil
+  ) async throws -> LawyerAvailabilityModel {
 
-        try await performRequest(
-            endpoint: APIEndopoint.lawyerAvailability(
-                lawyerId: lawyerId,
-                date: date
-            ),
-            method: .get,
-            responseType: LawyerAvailabilityModel.self
-        )
-    }
+      try await performRequest(
+          endpoint: APIEndopoint.lawyerAvailability(
+              lawyerId: lawyerId,
+              date: date,
+              excludeAppointmentId: excludeAppointmentId
+          ),
+          method: .get,
+          expectedStatusCode: 200,
+          responseType: LawyerAvailabilityModel.self
+      )
+  }
 
     // ==========================================
     // CITAS
@@ -595,6 +598,28 @@ final class APICaller {
             responseType: AppointmentResponseModel.self
         )
     }
+  
+  // MARK: - REAGENDAR CITA
+
+  func rescheduleAppointment(
+      appointmentId: Int,
+      startTime: Date
+  ) async throws -> AppointmentResponseModel {
+
+      guard SessionManager.shared.clientId != nil else {
+
+          throw APIError.unauthorizedRole
+      }
+
+      let appointment = AppointmentUpdateModel(
+          startTime: startTime
+      )
+
+      return try await updateAppointment(
+          appointmentId: appointmentId,
+          appointment: appointment
+      )
+  }
 
     // MARK: - CANCELAR CITA
 

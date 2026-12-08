@@ -21,6 +21,14 @@ class AppointmentScheduleCollectionViewController: CoreCollectionViewController 
 
     var selectedDate: DateComponents?
     var lawyerId: Int = 0
+  
+    var appointmentToReschedule: AppointmentResponseModel?
+
+    var onRescheduleSuccess: (() -> Void)?
+
+    private var isRescheduling: Bool {
+        appointmentToReschedule != nil
+    }
 
     private var isCreatingAppointment = false
     private var registeredAppointment: AppointmentResponseModel?
@@ -73,8 +81,7 @@ class AppointmentScheduleCollectionViewController: CoreCollectionViewController 
 
         collectionView.backgroundColor = .systemGray6
 
-        navigationItem.title = "Citas"
-
+      navigationItem.title = isRescheduling ? "Reagendar cita" : "Citas"
         navigationController?.navigationBar.prefersLargeTitles = true
 
         navigationItem.largeTitleDisplayMode = .always
@@ -604,11 +611,11 @@ class AppointmentScheduleCollectionViewController: CoreCollectionViewController 
 
             do {
 
-                let response = try await APICaller.shared
-                    .getLawyerAvailability(
-                        lawyerId: self.lawyerId,
-                        date: date
-                    )
+              let response = try await APICaller.shared.getLawyerAvailability(
+                  lawyerId: self.lawyerId,
+                  date: date,
+                  excludeAppointmentId: self.appointmentToReschedule?.idAppointment
+              )
 
                 guard self.requestedAvailabilityDate == date else {
 
@@ -772,6 +779,154 @@ class AppointmentScheduleCollectionViewController: CoreCollectionViewController 
             .interactivePopGestureRecognizer?
             .isEnabled = true
     }
+  
+  // MARK: - REAGENDAR CITA
+
+  private func rescheduleExistingAppointment() {
+
+      guard !isCreatingAppointment else {
+          return
+      }
+
+      guard let appointment = appointmentToReschedule,
+            let clientId = SessionManager.shared.clientId,
+            appointment.idClient == clientId else {
+
+          showScheduleError("No tienes acceso a esta cita.")
+
+          return
+      }
+
+      guard !isLoadingSchedules,
+            !isLoadingAvailability else {
+
+          showScheduleError(
+              "Espera a que termine la consulta de disponibilidad."
+          )
+
+          return
+      }
+
+      guard selectedDate != nil else {
+
+          showScheduleError("Selecciona una fecha.")
+
+          return
+      }
+
+      guard selectedSlots.count == appointment.durationHours,
+            let firstSlot = selectedSlots.first else {
+
+          showScheduleError(
+              "Debes seleccionar exactamente \(appointment.durationHours) hora(s)."
+          )
+
+          return
+      }
+
+      guard areConsecutiveSlots(selectedSlots) else {
+
+          showScheduleError(
+              "Las horas seleccionadas deben ser consecutivas."
+          )
+
+          return
+      }
+
+      guard firstSlot.startTime > Date() else {
+
+          showScheduleError(
+              "El horario seleccionado ya no está disponible."
+          )
+
+          return
+      }
+
+      guard firstSlot.startTime != appointment.startTime else {
+
+          showScheduleError(
+              "Selecciona un horario diferente al de la cita original."
+          )
+
+          return
+      }
+
+      let sessionIdentifier =
+          SessionManager.shared.sessionIdentifier
+
+      isCreatingAppointment = true
+
+      navigationItem.hidesBackButton = true
+
+      navigationController?
+          .interactivePopGestureRecognizer?.isEnabled = false
+
+      Task { @MainActor [weak self] in
+
+          guard let self = self else {
+              return
+          }
+
+          do {
+
+              let response = try await APICaller.shared
+                  .rescheduleAppointment(
+                      appointmentId: appointment.idAppointment,
+                      startTime: firstSlot.startTime
+                  )
+
+              self.finishCreatingAppointment()
+
+              guard SessionManager.shared.sessionIdentifier ==
+                      sessionIdentifier,
+                    SessionManager.shared.clientId == clientId else {
+
+                  return
+              }
+
+              guard response.idAppointment == appointment.idAppointment,
+                    response.idClient == clientId,
+                    response.idLawyer == appointment.idLawyer else {
+
+                  throw APIError.invalidResponse
+              }
+
+              let alert = UIAlertController(
+                  title: "Cita reagendada",
+                  message: "Tu cita fue reagendada correctamente.",
+                  preferredStyle: .alert
+              )
+
+              alert.addAction(
+                  UIAlertAction(
+                      title: "Aceptar",
+                      style: .default
+                  ) { [weak self] _ in
+
+                      self?.onRescheduleSuccess?()
+                  }
+              )
+
+              self.present(alert, animated: true)
+
+          } catch {
+
+              self.finishCreatingAppointment()
+
+              guard SessionManager.shared.sessionIdentifier ==
+                      sessionIdentifier,
+                    SessionManager.shared.clientId == clientId,
+                    self.viewIfLoaded?.window != nil else {
+
+                  return
+              }
+
+              self.showScheduleError(
+                  error.localizedDescription
+              )
+          }
+      }
+  }
 }
 
 // MARK: - UICollectionView
@@ -807,7 +962,7 @@ extension AppointmentScheduleCollectionViewController:
             return availableSlots.count
 
         case .modality:
-            return 1
+          return isRescheduling ? 0 : 1
 
         case .continueBtn:
             return 1
@@ -960,7 +1115,17 @@ extension AppointmentScheduleCollectionViewController:
         proposedSlots.sort {
             $0.startTime < $1.startTime
         }
+      
+      if let appointment = appointmentToReschedule,
+         proposedSlots.count > appointment.durationHours {
 
+          showScheduleError(
+              "Debes seleccionar exactamente \(appointment.durationHours) hora(s) para reagendar esta cita."
+          )
+
+          return
+      }
+      
         guard areConsecutiveSlots(proposedSlots) else {
 
             showScheduleError(
@@ -1111,6 +1276,13 @@ extension AppointmentScheduleCollectionViewController:
 
     func onContinueBtnTapped() {
 
+      if isRescheduling {
+
+          rescheduleExistingAppointment()
+
+          return
+      }
+      
         guard !isCreatingAppointment else {
 
             return

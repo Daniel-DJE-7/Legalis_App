@@ -1087,17 +1087,67 @@ extension AppointmentNavItemCollectionViewController:
         )
     }
 
-    func didTapOnRescheduleAppointmentBtn(
-        appointmentId: Int
-    ) {
+  func didTapOnRescheduleAppointmentBtn(appointmentId: Int) {
 
-        // Pendiente de implementar.
-    }
+      guard let appointment = appointments.first(where: {
+          $0.idAppointment == appointmentId
+      }) else {
+          return
+      }
 
-    func didTapOnScheduleANewAppointmentBtn(
-        appointmentId: Int
-    ) {
+      guard appointment.appointmentStatus == "PENDING" ||
+            appointment.appointmentStatus == "CONFIRMED" else {
+          return
+      }
 
-        // Pendiente de implementar.
-    }
+      guard appointment.startTime > Date() else {
+          return
+      }
+
+      let hasPendingElectronicPayment = appointment.payments.contains {
+
+          $0.paymentStatus == "pago pendiente" ||
+          $0.paymentStatus == "procesando pago"
+      }
+
+      if hasPendingElectronicPayment {
+
+          let alert = UIAlertController(
+              title: "No se puede reagendar",
+              message: "Debes resolver el pago pendiente antes de modificar la reserva.",
+              preferredStyle: .alert
+          )
+
+          alert.addAction(
+              UIAlertAction(
+                  title: "Aceptar",
+                  style: .default
+              )
+          )
+
+          present(alert, animated: true)
+
+          return
+      }
+
+      coordinator?.goToRescheduleAppointment(
+          appointment: appointment
+      )
+  }
+
+  func didTapOnScheduleANewAppointmentBtn(
+      appointmentId: Int
+  ) {
+
+      guard let appointment = appointments.first(where: {
+          $0.idAppointment == appointmentId
+      }) else {
+
+          return
+      }
+
+      coordinator?.goToSelectDate(
+          lawyerId: appointment.idLawyer
+      )
+  }
 }
