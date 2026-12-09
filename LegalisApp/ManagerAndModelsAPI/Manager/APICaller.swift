@@ -637,6 +637,28 @@ final class APICaller {
         )
     }
 
+  
+  // MARK: - CONFIRMAR CITA
+
+  func confirmAppointment(
+      appointmentId: Int
+  ) async throws -> AppointmentResponseModel {
+
+      guard SessionManager.shared.lawyerId != nil else {
+          throw APIError.unauthorizedRole
+      }
+
+      let appointment = AppointmentUpdateModel(
+          appointmentStatus: "CONFIRMED"
+      )
+
+      return try await updateAppointment(
+          appointmentId: appointmentId,
+          appointment: appointment
+      )
+  }
+
+  
     // MARK: - FINALIZAR CITA
 
     func concludeAppointment(
@@ -679,6 +701,26 @@ final class APICaller {
         )
     }
 
+  
+  // MARK: - CONFIRMAR RECEPCIÓN DE EFECTIVO
+
+  func confirmCashPayment(
+      paymentId: Int
+  ) async throws -> PaymentResponseModel {
+
+      try await performRequest(
+          endpoint: APIEndopoint.confirmCashPayment(
+              paymentId: paymentId
+          ),
+          method: .patch,
+          requiredRole: "lawyer",
+          expectedStatusCode: 200,
+          errorDomain: "LegalisApp.Payments",
+          responseType: PaymentResponseModel.self
+      )
+  }
+
+  
     // MARK: - CONSULTAR MIS PAGOS
 
     func getPayments() async throws -> [PaymentResponseModel] {

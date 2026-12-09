@@ -8,12 +8,10 @@
 import UIKit
 
 private enum SectionLawyerAppointment: Int, CaseIterable {
-
     case greetings
-
     case calendar
-
     case appointments
+    case pendingManagement
 }
 
 @MainActor
@@ -30,6 +28,12 @@ class HomeLawyerViewController: CoreCollectionViewController {
     private var appointments: [AppointmentResponseModel] = []
 
     private var filteredAppointments: [AppointmentResponseModel] = []
+
+    private var pendingManagementAppointments: [AppointmentResponseModel] = []
+
+    private var isUpdatingAppointment = false
+
+    private var appointmentActionTask: Task<Void, Never>?
 
     private var displayedMonth = Date()
 
@@ -324,10 +328,12 @@ class HomeLawyerViewController: CoreCollectionViewController {
 
     private func loadAppointments() {
 
-        guard !isLoadingAppointments else {
+      guard !isLoadingAppointments,
+            !isUpdatingAppointment else {
 
-            return
-        }
+          collectionView.refreshControl?.endRefreshing()
+          return
+      }
 
         guard let lawyerId = SessionManager.shared.lawyerId,
 
@@ -336,6 +342,8 @@ class HomeLawyerViewController: CoreCollectionViewController {
             appointments = []
 
             filteredAppointments = []
+          
+            pendingManagementAppointments = []
 
             dayStates = [:]
 
@@ -447,16 +455,17 @@ class HomeLawyerViewController: CoreCollectionViewController {
         }
     }
 
-    private func clearAppointments() {
 
-        appointments = []
+  private func clearAppointments() {
 
-        filteredAppointments = []
+      appointments = []
+      filteredAppointments = []
+      pendingManagementAppointments = []
 
-        dayStates = [:]
+      dayStates = [:]
+      selectedDate = nil
+  }
 
-        selectedDate = nil
-    }
 
     private func finishLoading() {
 
@@ -482,6 +491,28 @@ class HomeLawyerViewController: CoreCollectionViewController {
             return isActive && $0.finalHour > now
         }
     }
+  
+  
+  // MARK: - CITAS VENCIDAS SIN RESOLVER
+
+  private var expiredAppointments: [AppointmentResponseModel] {
+
+      let now = Date()
+
+      return appointments.filter {
+
+          let isActive =
+              $0.appointmentStatus == "PENDING" ||
+              $0.appointmentStatus == "CONFIRMED"
+
+          return isActive && $0.finalHour <= now
+
+      }.sorted {
+
+          $0.startTime < $1.startTime
+      }
+  }
+
   
   // MARK: - IDENTIFICADOR DEL MES
 
@@ -597,6 +628,7 @@ class HomeLawyerViewController: CoreCollectionViewController {
   private func updateCalendarAndAppointments() {
 
       let upcoming = upcomingAppointments
+      pendingManagementAppointments = expiredAppointments
 
       dayStates = [:]
 
@@ -855,7 +887,7 @@ class HomeLawyerViewController: CoreCollectionViewController {
 
         // MARK: - CITAS
 
-        case .appointments, .none:
+        case .appointments, .pendingManagement, .none:
 
             let item = NSCollectionLayoutItem(
 
@@ -932,26 +964,60 @@ class HomeLawyerViewController: CoreCollectionViewController {
         )
     }
 
-    @objc private func refreshConferenceButtons() {
 
-        for cell in collectionView.visibleCells {
+  @objc private func refreshConferenceButtons() {
 
-            guard let appointmentCell =
-                cell as? ListLawyersAppointmentsCollectionViewCell else {
+      guard !isUpdatingAppointment,
+            !isLoadingAppointments else {
+          return
+      }
 
-                continue
-            }
+      let previousIds = pendingManagementAppointments.map {
+          $0.idAppointment
+      }
 
-            let wasHidden = appointmentCell.loginMeetBtn.isHidden
+      let currentIds = expiredAppointments.map {
+          $0.idAppointment
+      }
 
-            appointmentCell.updateConferenceButton()
+      // Mover automáticamente las citas cuyo horario
+      // terminó a la sección pendiente de gestión.
 
-            if wasHidden != appointmentCell.loginMeetBtn.isHidden {
+      if previousIds != currentIds {
 
-                collectionView.collectionViewLayout.invalidateLayout()
-            }
-        }
-    }
+          updateCalendarAndAppointments()
+          return
+      }
+
+      for cell in collectionView.visibleCells {
+
+          guard let appointmentCell =
+              cell as? ListLawyersAppointmentsCollectionViewCell else {
+
+              continue
+          }
+
+          let wasConferenceHidden =
+              appointmentCell.loginMeetBtn.isHidden
+
+          let wasMenuHidden =
+              appointmentCell.menuBtn.isHidden
+
+          appointmentCell.refreshAppointmentActions()
+          appointmentCell.updateConferenceButton()
+
+          if wasConferenceHidden !=
+              appointmentCell.loginMeetBtn.isHidden ||
+
+              wasMenuHidden !=
+              appointmentCell.menuBtn.isHidden {
+
+              collectionView.collectionViewLayout
+                  .invalidateLayout()
+          }
+      }
+  }
+
 }
 
 // MARK: - COLLECTION VIEW DATA SOURCE
@@ -965,36 +1031,36 @@ extension HomeLawyerViewController: UICollectionViewDelegateFlowLayout {
         return SectionLawyerAppointment.allCases.count
     }
 
+
+  override func collectionView(
+      _ collectionView: UICollectionView,
+      numberOfItemsInSection section: Int
+  ) -> Int {
+
+      switch SectionLawyerAppointment(rawValue: section) {
+
+      case .greetings, .calendar:
+
+          return 1
+
+      case .appointments:
+
+          return filteredAppointments.count
+
+      case .pendingManagement:
+
+          return pendingManagementAppointments.count
+
+      case .none:
+
+          return 0
+      }
+  }
+
+
     override func collectionView(
-
         _ collectionView: UICollectionView,
-
-        numberOfItemsInSection section: Int
-
-    ) -> Int {
-
-        switch SectionLawyerAppointment(rawValue: section) {
-
-        case .greetings, .calendar:
-
-            return 1
-
-        case .appointments:
-
-            return filteredAppointments.count
-
-        case .none:
-
-            return 0
-        }
-    }
-
-    override func collectionView(
-
-        _ collectionView: UICollectionView,
-
         cellForItemAt indexPath: IndexPath
-
     ) -> UICollectionViewCell {
 
         switch SectionLawyerAppointment(rawValue: indexPath.section) {
@@ -1052,33 +1118,50 @@ extension HomeLawyerViewController: UICollectionViewDelegateFlowLayout {
 
         // MARK: - CITAS
 
-        case .appointments:
+        case .appointments, .pendingManagement:
+          
+          guard let cell = collectionView.dequeueReusableCell(
+              withReuseIdentifier: ListLawyersAppointmentsCollectionViewCell.identifier,
+              for: indexPath
+          ) as? ListLawyersAppointmentsCollectionViewCell else {
 
-            guard let cell = collectionView.dequeueReusableCell(
+              return UICollectionViewCell()
+          }
 
-                withReuseIdentifier:
-                    ListLawyersAppointmentsCollectionViewCell.identifier,
+          let appointment: AppointmentResponseModel
 
-                for: indexPath
+          if indexPath.section ==
+              SectionLawyerAppointment.pendingManagement.rawValue {
 
-            ) as? ListLawyersAppointmentsCollectionViewCell else {
+              appointment =
+                  pendingManagementAppointments[indexPath.item]
 
-                return UICollectionViewCell()
-            }
+          } else {
 
-            let appointment = filteredAppointments[indexPath.item]
+              appointment =
+                  filteredAppointments[indexPath.item]
+          }
 
-            cell.layer.cornerRadius = 12
+          cell.layer.cornerRadius = 12
 
-            cell.layer.borderColor = UIColor.systemGray4.cgColor
+          cell.layer.borderColor =
+              UIColor.systemGray4.cgColor
 
-            cell.layer.borderWidth = 1
+          cell.layer.borderWidth = 1
+          cell.backgroundColor = .white
 
-            cell.backgroundColor = .white
+          cell.delegate = self
 
-            cell.configure(with: appointment)
+          cell.configure(
+              with: appointment,
+              isReadOnly: false,
+              actionsEnabled:
+                  !isUpdatingAppointment &&
+                  !isLoadingAppointments &&
+                  loadingError == nil
+          )
 
-            return cell
+          return cell
 
         case .none:
 
@@ -1087,56 +1170,64 @@ extension HomeLawyerViewController: UICollectionViewDelegateFlowLayout {
     }
 
     // MARK: - HEADER
+  override func collectionView(
+      _ collectionView: UICollectionView,
+      viewForSupplementaryElementOfKind kind: String,
+      at indexPath: IndexPath
+  ) -> UICollectionReusableView {
 
-    override func collectionView(
+      guard kind ==
+              UICollectionView.elementKindSectionHeader,
 
-        _ collectionView: UICollectionView,
-
-        viewForSupplementaryElementOfKind kind: String,
-
-        at indexPath: IndexPath
-
-    ) -> UICollectionReusableView {
-
-        guard kind == UICollectionView.elementKindSectionHeader,
-
-              let header = collectionView.dequeueReusableSupplementaryView(
-
+            let header =
+              collectionView.dequeueReusableSupplementaryView(
                   ofKind: kind,
-
                   withReuseIdentifier:
                       HeaderCollectionViewCell.identifier,
-
                   for: indexPath
-
               ) as? HeaderCollectionViewCell else {
 
-            return UICollectionReusableView()
-        }
+          return UICollectionReusableView()
+      }
 
-        header.configure(
+      header.onHistoryTapped = nil
 
-            with: headerTitle,
+      if indexPath.section ==
+          SectionLawyerAppointment.pendingManagement.rawValue {
 
-            showsHistory: true
-        )
+          let title = pendingManagementAppointments.isEmpty
+              ? "NO TIENES CITAS PENDIENTES DE GESTIÓN"
+              : "CITAS PENDIENTES DE GESTIÓN"
 
-        header.onHistoryTapped = { [weak self] in
+          header.configure(
+              with: title,
+              showsHistory: false
+          )
 
-            guard let self = self,
+          return header
+      }
 
-                  let lawyerId = SessionManager.shared.lawyerId,
+      header.configure(
+          with: headerTitle,
+          showsHistory: true
+      )
 
-                  lawyerId == self.userID else {
+      header.onHistoryTapped = { [weak self] in
 
-                return
-            }
+          guard let self = self,
+                !self.isUpdatingAppointment,
+                let lawyerId = SessionManager.shared.lawyerId,
+                lawyerId == self.userID else {
 
-            self.coordinator?.goToAppointmentHistory()
-        }
+              return
+          }
 
-        return header
-    }
+          self.coordinator?.goToAppointmentHistory()
+      }
+
+      return header
+  }
+
 }
 
 // MARK: - CALENDAR DELEGATE
@@ -1170,3 +1261,347 @@ extension HomeLawyerViewController: CalendarCollectionViewCellDelegate {
         loadColombianHolidays()
     }
 }
+
+
+// MARK: - ACCIONES DE LAS CITAS DEL ABOGADO
+extension HomeLawyerViewController: LawyerAppointmentCellDelegate {
+
+    func lawyerAppointmentCell(
+        _ cell: ListLawyersAppointmentsCollectionViewCell,
+        didSelect action: LawyerAppointmentAction,
+        appointmentId: Int
+    ) {
+
+        guard !isUpdatingAppointment,
+              !isLoadingAppointments,
+              loadingError == nil,
+              presentedViewController == nil,
+
+              let lawyerId = SessionManager.shared.lawyerId,
+              lawyerId == userID,
+
+              let appointment = appointments.first(where: {
+                  $0.idAppointment == appointmentId &&
+                  $0.idLawyer == lawyerId
+              }),
+
+              LawyerAppointmentActions.available(
+                for: appointment
+              ).contains(action) else {
+
+            return
+        }
+
+        let title: String
+        let message: String
+        let buttonTitle: String
+        let buttonStyle: UIAlertAction.Style
+
+        switch action {
+
+        case .confirm:
+
+            title = "Confirmar cita"
+
+            message =
+                "¿Deseas confirmar esta cita con el cliente?"
+
+            buttonTitle = "Confirmar"
+            buttonStyle = .default
+
+        case .confirmCash:
+
+            title = "Confirmar recepción de efectivo"
+
+            message =
+                "Confirma esta operación únicamente si has recibido el dinero correspondiente al saldo pendiente de la cita."
+
+            buttonTitle = "Confirmar recepción"
+            buttonStyle = .default
+
+        case .cancel:
+
+            title = "Cancelar cita"
+
+            message =
+                "La cita será cancelada y el horario quedará disponible según tu agenda. Esta acción no se puede deshacer."
+
+            buttonTitle = "Cancelar cita"
+            buttonStyle = .destructive
+
+        case .conclude:
+
+            title = "Finalizar cita"
+
+            message =
+                "¿Confirmas que la consulta ha finalizado? La cita pasará al historial y no podrá modificarse."
+
+            buttonTitle = "Finalizar"
+            buttonStyle = .default
+        }
+
+        let sessionIdentifier =
+            SessionManager.shared.sessionIdentifier
+
+        let alert = UIAlertController(
+            title: title,
+            message: message,
+            preferredStyle: .alert
+        )
+
+        alert.addAction(
+            UIAlertAction(
+                title: "Volver",
+                style: .cancel
+            )
+        )
+
+        alert.addAction(
+            UIAlertAction(
+                title: buttonTitle,
+                style: buttonStyle
+            ) { [weak self] _ in
+
+                guard SessionManager.shared.sessionIdentifier ==
+                        sessionIdentifier,
+
+                      SessionManager.shared.lawyerId ==
+                        lawyerId else {
+
+                    return
+                }
+
+                self?.executeAppointmentAction(
+                    action,
+                    appointmentId: appointmentId
+                )
+            }
+        )
+
+        present(alert, animated: true)
+    }
+
+    // MARK: - EJECUTAR ACCIÓN
+
+    private func executeAppointmentAction(
+        _ action: LawyerAppointmentAction,
+        appointmentId: Int
+    ) {
+
+        guard !isUpdatingAppointment,
+              !isLoadingAppointments,
+              loadingError == nil,
+
+              let lawyerId = SessionManager.shared.lawyerId,
+              lawyerId == userID,
+
+              let appointment = appointments.first(where: {
+                  $0.idAppointment == appointmentId &&
+                  $0.idLawyer == lawyerId
+              }),
+
+              LawyerAppointmentActions.available(
+                for: appointment
+              ).contains(action) else {
+
+            return
+        }
+
+        let sessionIdentifier =
+            SessionManager.shared.sessionIdentifier
+
+        isUpdatingAppointment = true
+
+        collectionView.isUserInteractionEnabled = false
+
+        collectionView.reloadData()
+
+        appointmentActionTask = Task { @MainActor [weak self] in
+
+            do {
+
+                let successMessage: String
+
+                var updatedAppointment:
+                    AppointmentResponseModel?
+
+                switch action {
+
+                case .confirm:
+
+                    updatedAppointment =
+                        try await APICaller.shared.confirmAppointment(
+                            appointmentId: appointmentId
+                        )
+
+                    successMessage =
+                        "La cita fue confirmada correctamente."
+
+                case .confirmCash(let paymentId):
+
+                    let payment =
+                        try await APICaller.shared.confirmCashPayment(
+                            paymentId: paymentId
+                        )
+
+                    guard payment.idPayment == paymentId,
+                          payment.appointmentId == appointmentId,
+                          payment.paymentStatus ==
+                            PaymentStatus.approved.rawValue else {
+
+                        throw APIError.invalidResponse
+                    }
+
+                    successMessage =
+                        "La recepción del efectivo fue confirmada correctamente."
+
+                case .cancel:
+
+                    updatedAppointment =
+                        try await APICaller.shared.cancelAppointment(
+                            appointmentId: appointmentId
+                        )
+
+                    successMessage =
+                        "La cita fue cancelada correctamente."
+
+                case .conclude:
+
+                    updatedAppointment =
+                        try await APICaller.shared.concludeAppointment(
+                            appointmentId: appointmentId
+                        )
+
+                    successMessage =
+                        "La cita fue finalizada correctamente."
+                }
+
+                guard let self = self else {
+                    return
+                }
+
+                guard SessionManager.shared.sessionIdentifier ==
+                        sessionIdentifier,
+
+                      SessionManager.shared.lawyerId ==
+                        lawyerId else {
+
+                    self.finishAppointmentAction()
+                    self.clearAppointments()
+                    self.collectionView.reloadData()
+
+                    return
+                }
+
+                if let updated = updatedAppointment {
+
+                    guard updated.idAppointment == appointmentId,
+                          updated.idLawyer == lawyerId else {
+
+                        throw APIError.invalidResponse
+                    }
+
+                    if let index = self.appointments.firstIndex(
+                        where: {
+                            $0.idAppointment == appointmentId
+                        }
+                    ) {
+
+                        self.appointments[index] = updated
+                    }
+                }
+
+                self.finishAppointmentAction()
+
+                self.updateCalendarAndAppointments()
+
+                // Consultar nuevamente el servidor para obtener
+                // el estado definitivo de citas y pagos.
+
+                self.loadAppointments()
+
+                self.showAppointmentActionResult(
+                    title: "Operación exitosa",
+                    message: successMessage
+                )
+
+            } catch {
+
+                guard let self = self else {
+                    return
+                }
+
+                self.finishAppointmentAction()
+
+                guard SessionManager.shared.sessionIdentifier ==
+                        sessionIdentifier,
+
+                      SessionManager.shared.lawyerId ==
+                        lawyerId else {
+
+                    self.clearAppointments()
+                    self.collectionView.reloadData()
+
+                    return
+                }
+
+                // Volver a consultar incluso si falla la petición.
+                // El servidor pudo haber recibido la operación
+                // antes de producirse un error de conexión.
+
+                self.loadAppointments()
+
+                self.showAppointmentActionResult(
+                    title: "No se pudo completar la operación",
+                    message: error.localizedDescription
+                )
+            }
+        }
+    }
+
+    // MARK: - FINALIZAR OPERACIÓN
+
+    private func finishAppointmentAction() {
+
+        isUpdatingAppointment = false
+
+        appointmentActionTask = nil
+
+        collectionView.isUserInteractionEnabled = true
+
+        collectionView.refreshControl?.endRefreshing()
+    }
+
+    // MARK: - RESULTADO DE LA OPERACIÓN
+
+    private func showAppointmentActionResult(
+        title: String,
+        message: String
+    ) {
+
+        guard viewIfLoaded?.window != nil,
+              presentedViewController == nil,
+
+              let lawyerId = SessionManager.shared.lawyerId,
+              lawyerId == userID else {
+
+            return
+        }
+
+        let alert = UIAlertController(
+            title: title,
+            message: message,
+            preferredStyle: .alert
+        )
+
+        alert.addAction(
+            UIAlertAction(
+                title: "Aceptar",
+                style: .default
+            )
+        )
+
+        present(alert, animated: true)
+    }
+}
+

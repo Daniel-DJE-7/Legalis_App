@@ -7,12 +7,148 @@
 
 import UIKit
 
+
+enum LawyerAppointmentAction: Equatable {
+
+    case confirm
+    case confirmCash(paymentId: Int)
+    case cancel
+    case conclude
+}
+
+@MainActor
+protocol LawyerAppointmentCellDelegate: AnyObject {
+
+    func lawyerAppointmentCell(
+        _ cell: ListLawyersAppointmentsCollectionViewCell,
+        didSelect action: LawyerAppointmentAction,
+        appointmentId: Int
+    )
+}
+
+// MARK: - REGLAS DE LAS ACCIONES
+
+enum LawyerAppointmentActions {
+
+    static func available(
+        for appointment: AppointmentResponseModel,
+        now: Date = Date()
+    ) -> [LawyerAppointmentAction] {
+
+        let status = appointment.appointmentStatus
+
+        guard status == "PENDING" ||
+              status == "CONFIRMED" else {
+            return []
+        }
+
+        let approvedPayments = appointment.payments.filter {
+            $0.paymentStatus == PaymentStatus.approved.rawValue
+        }
+
+        let approvedAmount = approvedPayments.reduce(0.0) {
+            $0 + $1.amount
+        }
+
+        let price = Double(appointment.price)
+
+        let isFullyPaid = price > 0 &&
+            approvedAmount >= price
+
+        let hasElectronicPaymentInProgress =
+            appointment.payments.contains {
+                $0.paymentStatus == PaymentStatus.pending.rawValue ||
+                $0.paymentStatus == PaymentStatus.processing.rawValue
+            }
+
+        let hasPendingPayment = hasElectronicPaymentInProgress ||
+            appointment.payments.contains {
+                $0.paymentStatus == PaymentStatus.pendingInPerson.rawValue
+            }
+
+        let hasInvalidCashPayment = appointment.payments.contains {
+            $0.paymentStatus == PaymentStatus.pendingInPerson.rawValue &&
+            $0.paymentMethod != PaymentMethod.cash.rawValue
+        }
+
+        let pendingCashPayment = appointment.payments.first {
+            $0.paymentMethod == PaymentMethod.cash.rawValue &&
+            $0.paymentStatus == PaymentStatus.pendingInPerson.rawValue
+        }
+
+        let validCashPayment =
+            appointment.modality == "IN_PERSON" &&
+            price > 0 &&
+            pendingCashPayment != nil &&
+            (pendingCashPayment?.amount ?? 0) > 0 &&
+            approvedAmount + (pendingCashPayment?.amount ?? 0) == price
+
+        var actions: [LawyerAppointmentAction] = []
+
+        // Confirmar una cita pendiente que todavía no comienza.
+
+        if status == "PENDING",
+           appointment.startTime > now,
+           isFullyPaid || validCashPayment {
+
+            actions.append(.confirm)
+        }
+
+        // Confirmar recepción del efectivo.
+
+        if status == "CONFIRMED",
+           !isFullyPaid,
+           validCashPayment,
+           let payment = pendingCashPayment {
+
+            actions.append(
+                .confirmCash(paymentId: payment.idPayment)
+            )
+        }
+
+        // Cancelar únicamente cuando no existen pagos
+        // aprobados, pendientes electrónicos o en proceso.
+
+        if approvedPayments.isEmpty,
+           !hasElectronicPaymentInProgress,
+           !hasInvalidCashPayment {
+
+            actions.append(.cancel)
+        }
+
+        // Finalizar únicamente después de terminar el horario
+        // y cuando no existen saldos o pagos pendientes.
+
+        if status == "CONFIRMED",
+           appointment.finalHour <= now,
+           isFullyPaid,
+           !hasPendingPayment {
+
+            actions.append(.conclude)
+        }
+
+        return actions
+    }
+}
+
+
 class ListLawyersAppointmentsCollectionViewCell: UICollectionViewCell {
 
     static let identifier = "ListeLawyersAppointmentsCollectionViewCell"
 
     private var currentAppointment: AppointmentResponseModel?
 
+    weak var delegate: LawyerAppointmentCellDelegate?
+
+    private var isReadOnly = true
+
+    private var actionsEnabled = true
+
+    private var currentActions: [LawyerAppointmentAction] = []
+
+    private var buttonsStack: UIStackView?
+
+  
     private let userImage: UIImageView = {
 
         let image = UIImageView()
@@ -219,18 +355,25 @@ class ListLawyersAppointmentsCollectionViewCell: UICollectionViewCell {
 
         menuBtn.translatesAutoresizingMaskIntoConstraints = false
 
-        menuBtn.widthAnchor.constraint(
+
+        let menuWidth = menuBtn.widthAnchor.constraint(
             equalToConstant: 42
-        ).isActive = true
+        )
+
+        menuWidth.priority = .defaultHigh
+        menuWidth.isActive = true
 
         menuBtn.heightAnchor.constraint(
-            equalToConstant: 20
+            equalToConstant: 32
         ).isActive = true
 
-        // Se habilitará cuando implementemos las
-        // acciones correspondientes al abogado.
+        menuBtn.accessibilityLabel = "Acciones de la cita"
+
+        menuBtn.showsMenuAsPrimaryAction = true
 
         menuBtn.isHidden = true
+        menuBtn.isEnabled = false
+
     }
 
     // MARK: - CONFIGURAR INTERFAZ
@@ -327,6 +470,7 @@ class ListLawyersAppointmentsCollectionViewCell: UICollectionViewCell {
         buttonsStack.spacing = 8
 
         buttonsStack.alignment = .center
+        self.buttonsStack = buttonsStack
 
         let globalStack = UIStackView(
             arrangedSubviews: [
@@ -373,9 +517,20 @@ class ListLawyersAppointmentsCollectionViewCell: UICollectionViewCell {
 
     // MARK: - CONFIGURAR CITA
 
-    func configure(with appointment: AppointmentResponseModel) {
 
-        currentAppointment = appointment
+  func configure(
+      with appointment: AppointmentResponseModel,
+      isReadOnly: Bool = true,
+      actionsEnabled: Bool = true
+  ) {
+
+      currentAppointment = appointment
+      self.isReadOnly = isReadOnly
+      self.actionsEnabled = actionsEnabled
+
+      currentActions = []
+      menuBtn.menu = nil
+
 
         // Mostrar al CLIENTE, no al abogado.
 
@@ -480,9 +635,9 @@ class ListLawyersAppointmentsCollectionViewCell: UICollectionViewCell {
             statusLabel.textColor = .secondaryLabel
         }
 
-        configurePaymentStatus(with: appointment)
-
-        updateConferenceButton()
+      configurePaymentStatus(with: appointment)
+      refreshAppointmentActions()
+      updateConferenceButton()
     }
 
     // MARK: - ESTADO DEL PAGO
@@ -564,36 +719,161 @@ class ListLawyersAppointmentsCollectionViewCell: UICollectionViewCell {
             paymentStatusLabel.textColor = .systemOrange
         }
     }
+  
+  
+  // MARK: - ACCIONES DEL ABOGADO
+
+  func refreshAppointmentActions() {
+
+      guard !isReadOnly,
+            let appointment = currentAppointment else {
+
+          currentActions = []
+          menuBtn.menu = nil
+          menuBtn.isHidden = true
+          menuBtn.isEnabled = false
+
+          updateButtonsVisibility()
+          return
+      }
+
+      let actions = LawyerAppointmentActions.available(
+          for: appointment
+      )
+
+      if actions != currentActions ||
+          (menuBtn.menu == nil && !actions.isEmpty) {
+
+          currentActions = actions
+
+          let menuActions = actions.map {
+              makeMenuAction(
+                  $0,
+                  appointmentId: appointment.idAppointment
+              )
+          }
+
+          menuBtn.menu = menuActions.isEmpty
+              ? nil
+              : UIMenu(
+                  title: "Acciones de la cita",
+                  children: menuActions
+              )
+      }
+
+      menuBtn.isHidden = actions.isEmpty
+
+      menuBtn.isEnabled =
+          actionsEnabled && !actions.isEmpty
+
+      updateButtonsVisibility()
+  }
+
+  private func makeMenuAction(
+      _ action: LawyerAppointmentAction,
+      appointmentId: Int
+  ) -> UIAction {
+
+      let title: String
+      let imageName: String
+      let attributes: UIMenuElement.Attributes
+
+      switch action {
+
+      case .confirm:
+
+          title = "Confirmar cita"
+          imageName = "checkmark.circle"
+          attributes = []
+
+      case .confirmCash:
+
+          title = "Confirmar recepción de efectivo"
+          imageName = "banknote"
+          attributes = []
+
+      case .cancel:
+
+          title = "Cancelar cita"
+          imageName = "xmark.circle"
+          attributes = .destructive
+
+      case .conclude:
+
+          title = "Finalizar cita"
+          imageName = "checkmark.seal"
+          attributes = []
+      }
+
+      return UIAction(
+          title: title,
+          image: UIImage(systemName: imageName),
+          attributes: attributes
+      ) { [weak self] _ in
+
+          guard let self = self,
+                !self.isReadOnly,
+                self.actionsEnabled,
+                let appointment = self.currentAppointment,
+                appointment.idAppointment == appointmentId,
+                LawyerAppointmentActions.available(
+                  for: appointment
+                ).contains(action) else {
+
+              return
+          }
+
+          self.delegate?.lawyerAppointmentCell(
+              self,
+              didSelect: action,
+              appointmentId: appointmentId
+          )
+      }
+  }
+
+  private func updateButtonsVisibility() {
+
+      buttonsStack?.isHidden =
+          loginMeetBtn.isHidden &&
+          menuBtn.isHidden
+  }
+
 
     // MARK: - VIDEOCONFERENCIA
 
-    func updateConferenceButton() {
+  func updateConferenceButton() {
 
-        guard let appointment = currentAppointment else {
+      guard !isReadOnly,
+            let appointment = currentAppointment else {
 
-            loginMeetBtn.isHidden = true
+          loginMeetBtn.isHidden = true
+          loginMeetBtn.isEnabled = false
 
-            loginMeetBtn.isEnabled = false
+          updateButtonsVisibility()
+          return
+      }
 
-            return
-        }
+      let now = Date()
 
-        let now = Date()
+      let availableFrom = appointment.startTime
+          .addingTimeInterval(-3600)
 
-        let availableFrom = appointment.startTime
-            .addingTimeInterval(-3600)
+      let canJoin =
+          appointment.modality == "VIRTUAL" &&
+          appointment.appointmentStatus == "CONFIRMED" &&
+          now >= availableFrom &&
+          now < appointment.finalHour
 
-        let canJoin =
-            appointment.modality == "VIRTUAL" &&
-            appointment.appointmentStatus == "CONFIRMED" &&
-            now >= availableFrom &&
-            now < appointment.finalHour
+      loginMeetBtn.isHidden = !canJoin
 
-        loginMeetBtn.isHidden = !canJoin
+      loginMeetBtn.isEnabled =
+          actionsEnabled &&
+          canJoin &&
+          conferenceURL() != nil
 
-        loginMeetBtn.isEnabled =
-            canJoin && conferenceURL() != nil
-    }
+      updateButtonsVisibility()
+  }
+
 
     private func conferenceURL() -> URL? {
 
@@ -629,30 +909,33 @@ class ListLawyersAppointmentsCollectionViewCell: UICollectionViewCell {
 
     // MARK: - REUTILIZACIÓN
 
-    override func prepareForReuse() {
+  override func prepareForReuse() {
 
-        super.prepareForReuse()
+      super.prepareForReuse()
 
-        currentAppointment = nil
+      currentAppointment = nil
+      delegate = nil
 
-        userNameLabel.text = nil
+      isReadOnly = true
+      actionsEnabled = true
+      currentActions = []
 
-        modalityLabel.text = nil
+      userNameLabel.text = nil
+      modalityLabel.text = nil
+      dateLabel.text = nil
+      timeLabel.text = nil
+      priceLabel.text = nil
+      statusLabel.text = nil
+      paymentStatusLabel.text = nil
 
-        dateLabel.text = nil
+      loginMeetBtn.isHidden = true
+      loginMeetBtn.isEnabled = false
 
-        timeLabel.text = nil
+      menuBtn.menu = nil
+      menuBtn.isHidden = true
+      menuBtn.isEnabled = false
 
-        priceLabel.text = nil
+      updateButtonsVisibility()
+  }
 
-        statusLabel.text = nil
-
-        paymentStatusLabel.text = nil
-
-        loginMeetBtn.isHidden = true
-
-        loginMeetBtn.isEnabled = false
-
-        menuBtn.isHidden = true
-    }
 }

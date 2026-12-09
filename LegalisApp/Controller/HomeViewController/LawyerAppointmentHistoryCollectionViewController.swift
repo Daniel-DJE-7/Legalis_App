@@ -670,8 +670,14 @@ extension LawyerAppointmentHistoryCollectionViewController:
         cell.layer.borderWidth = 1
 
         cell.backgroundColor = .white
+        
+        cell.delegate = nil
 
-        cell.configure(with: appointment)
+        cell.configure(
+            with: appointment,
+            isReadOnly: true,
+            actionsEnabled: false
+        )
 
         return cell
     }

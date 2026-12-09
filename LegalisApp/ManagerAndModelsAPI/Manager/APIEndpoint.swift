@@ -1,3 +1,4 @@
+
 //
 //  APIEndpoint.swift
 //  LegalisApp
@@ -19,6 +20,15 @@ enum APIEndopoint {
     static let payments = "\(baseURL)/payments/"
     static let lawyers = "\(baseURL)/lawyers/"
     static let clients = "\(baseURL)/clients/"
+
+    // MARK: - CONFIRMAR PAGO EN EFECTIVO
+
+    static func confirmCashPayment(
+        paymentId: Int
+    ) -> String {
+
+        "\(baseURL)/payments/\(paymentId)/confirm-cash"
+    }
 
     // MARK: - DISPONIBILIDAD DEL ABOGADO
 
