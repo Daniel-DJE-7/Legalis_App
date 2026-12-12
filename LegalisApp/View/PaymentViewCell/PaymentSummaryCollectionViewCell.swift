@@ -295,10 +295,9 @@ class PaymentSummaryCollectionViewCell: UICollectionViewCell {
     ])
   }
   
-  func configure(with appointment: AppointmentResponseModel) {
+  func configure(with appointment: AppointmentDraftModel) {
 
-      lawyerNameLabel.text =
-          appointment.lawyer?.user.name ?? "Abogado"
+      lawyerNameLabel.text = appointment.lawyerName
 
       lawCategoryLabel.text =
           appointment.modality == "VIRTUAL"

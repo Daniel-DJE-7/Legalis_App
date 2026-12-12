@@ -8,453 +8,380 @@
 import UIKit
 
 private enum SectionPayment: Int, CaseIterable {
-  case header
-  case paymentMethod
-  case continueBtn
+    case header
+    case paymentOption
+    case paymentMethod
+    case continueBtn
+}
+
+private enum PaymentOption {
+    case card
+    case cash
 }
 
 @MainActor
 class PaymentMethodCollectionViewController: CoreCollectionViewController {
 
-  private let titleMethodPayment = "MÉTODOS DE PAGO"
-  private let methods = ["Crédito", "Débito"]
+    // MARK: - PROPIEDADES
+
+    private let titleMethodPayment = "MÉTODOS DE PAGO"
+
+    private let methods: [PaymentMethod] = [
+        .creditCard,
+        .debitCard
+    ]
+
+    weak var coordinator: BookingCoordinator?
+
+    var appointment: AppointmentDraftModel?
+    private var selectedPaymentMethod: PaymentMethod?
   
-  weak var coordinator: BookingCoordinator?
-  
-  var appointmentId: Int = 0
-  private var isCreatingCashPayment = false
-  
+    private var selectedPaymentOption: PaymentOption = .card
+
+    private var showsCardMethods: Bool {
+        isValidAppointment &&
+        selectedPaymentOption == .card
+    }
+
+    private var showsCashButton: Bool {
+        allowsCashPayment &&
+        selectedPaymentOption == .cash
+    }
+
+    private var isCreatingCashPayment = false
+
+  private var isValidAppointment: Bool {
+
+      appointment?.isValid == true
+  }
+
+    private var allowsCashPayment: Bool {
+
+        isValidAppointment &&
+        appointment?.modality == "IN_PERSON"
+    }
+
+    // MARK: - VIEW DID LOAD
+
     override func viewDidLoad() {
+
         super.viewDidLoad()
-      collectionView.backgroundColor = .systemGray6
-      
-      setUpNavBar()
-      registerCells()
-      configureLayout()
-    }
-  
-  override func viewDidLayoutSubviews() {
-    super.viewDidLayoutSubviews()
-    
-    collectionView.frame = view.bounds
-  }
 
-  //MARK: - SET UP NAVIGATION BAR
-  private func setUpNavBar() {
-   
-    //title
-    navigationItem.title = "Legalis"
-    navigationController?.navigationBar.titleTextAttributes = [
-      .font : UIFont(name: "Inter-Regular_SemiBold", size: 17) ?? UIFont(),
-      .kern : -0.43,
-      .foregroundColor : #colorLiteral(red: 0.002019579057, green: 0.05263461918, blue: 0.139893055, alpha: 1),
-    ]
-    
-    navigationController?.navigationBar.prefersLargeTitles = false
-    navigationController?.navigationBar.topItem?.backButtonTitle = nil
-    
-    //Back Btn
-    let backBtnIcon = UIImage(systemName: "arrow.backward")
-    
-    let backBtn = UIBarButtonItem(image: backBtnIcon,
-                                  style: .plain,
-                                  target: self,
-                                  action: #selector(backBtnTapped))
-   
-    backBtn.tintColor = UIColor(
-      red: 0,
-      green: 0.1063321754,
-      blue: 0.2393084168,
-      alpha: 1)
-   
-    navigationItem.leftBarButtonItem = backBtn
-    
-    //lock img
-    let closeRightButton =  UIImage(named: "closeSymbol")
-    
-    let closeBtn = UIBarButtonItem(image: closeRightButton,
-                                   style: .plain,
-                                   target: self,
-                                   action: #selector(closeBtnTapped))
-   
-    closeBtn.tintColor = UIColor(
-      red: 0,
-      green: 0.1063321754,
-      blue: 0.2393084168,
-      alpha: 1)
-    
-    navigationItem.rightBarButtonItem = closeBtn
-  
-  }
-  
-  @objc func backBtnTapped() {
-    navigationController?.popViewController(animated: true)
-  }
-  
-  @objc func closeBtnTapped() {
-    dismiss(animated: true)
-  }
-  
-  
-  //MARK: - REGISTER CELLS
-  func registerCells() {
-    collectionView.register(PaymentHeaderMethodCollectionViewCell.self, forCellWithReuseIdentifier: PaymentHeaderMethodCollectionViewCell.identifier)
-   
-    collectionView.register(MethodCollectionViewCell.self, forCellWithReuseIdentifier: MethodCollectionViewCell.identifier)
-    
-    collectionView.register(PaymentButtonsCollectionViewCell.self, forCellWithReuseIdentifier: PaymentButtonsCollectionViewCell.identifier)
-    
-    collectionView.register(HeaderSecondSectionCollectionViewCell.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: HeaderSecondSectionCollectionViewCell.identifier)
-  }
-  
-  //MARK: - LAYOUT OF COLLECTION VIEW
-  func configureLayout() {
-    let layout = UICollectionViewCompositionalLayout { sectionIndex, _ -> NSCollectionLayoutSection in
-      return self.createSectionLayout(section: sectionIndex)
-    }
-    collectionView.setCollectionViewLayout(layout, animated: false)
-  }
-  
-  func createSectionLayout(section: Int) -> NSCollectionLayoutSection {
-    
-    let header = [
-      NSCollectionLayoutBoundarySupplementaryItem(
-        layoutSize: NSCollectionLayoutSize(
-          widthDimension: .fractionalWidth(1),
-          heightDimension: .absolute(20)
-        ),
-        elementKind: UICollectionView.elementKindSectionHeader,
-        alignment: .topLeading
-      )
-    ]
+        collectionView.backgroundColor = .systemGray6
+        collectionView.allowsSelection = true
 
-    switch section {
-        
-      //MARK: - Header section
-      case 0:
-        //firstItem
-          let firstItem = NSCollectionLayoutItem(
-            layoutSize: NSCollectionLayoutSize(
-              widthDimension: .fractionalWidth(1),
-              heightDimension: .estimated(200)
+        setUpNavBar()
+        registerCells()
+        configureLayout()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+
+        super.viewDidAppear(animated)
+
+        collectionView.reloadData()
+
+        guard isValidAppointment else {
+
+            showPaymentError(
+                "No se encontró una cita válida para realizar el pago."
             )
-          )
-        //firstGroup
-          let firstGroup = NSCollectionLayoutGroup.horizontal(
-            layoutSize: firstItem.layoutSize,
-            subitems: [firstItem]
-          )
-          
-        //firstSection
-          let firstSection = NSCollectionLayoutSection(group: firstGroup)
-          return firstSection
-    
-      //MARK: - Payment method section
-      case 1:
-        //second Item
-        let secondItem = NSCollectionLayoutItem(
-          layoutSize: NSCollectionLayoutSize(
-            widthDimension: .fractionalWidth(1),
-            heightDimension: .absolute(40)
-          )
-        )
-        //second group
-        let secondGroup = NSCollectionLayoutGroup.vertical(
-          layoutSize: secondItem.layoutSize,
-          subitems: [secondItem]
-        )
-        
-        //second section
-        let secondSection = NSCollectionLayoutSection(group: secondGroup)
-            secondSection.boundarySupplementaryItems = header
-        return secondSection
-     
-      //MARK: - Button section
-      case 2:
-        //second Item
-        let thirdItem = NSCollectionLayoutItem(
-          layoutSize: NSCollectionLayoutSize(
-            widthDimension: .fractionalWidth(1),
-            heightDimension: .absolute(180)
-          )
-        )
-        //second group
-        let thirdGroup = NSCollectionLayoutGroup.vertical(
-          layoutSize: thirdItem.layoutSize,
-          subitems: [thirdItem]
-        )
-  
-        //second section
-        let thirdSection = NSCollectionLayoutSection(group: thirdGroup)
-            thirdSection.contentInsets = NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 0, trailing: 16)
-        return thirdSection
-      
-    //MARK: - Default section
-    default:
-      
-        //item
-        let defautltItem = NSCollectionLayoutItem(
-          layoutSize: NSCollectionLayoutSize(
-            widthDimension: .estimated(140),
-            heightDimension: .absolute(200)
-          )
-        )
-        //group
-        let defaultGroup = NSCollectionLayoutGroup.vertical(
-          layoutSize: defautltItem.layoutSize,
-          subitem: defautltItem,
-          count: 23
-        )
-        //section
-        let defaultSection = NSCollectionLayoutSection(group: defaultGroup)
-            
-        return defaultSection
-      
-    }//end switch
-  }
-  
-}
 
-extension PaymentMethodCollectionViewController: UICollectionViewDelegateFlowLayout {
-  
-  override func numberOfSections(in collectionView: UICollectionView) -> Int {
-    return SectionPayment.allCases.count
-  }
-  
-  override func collectionView(_ collectionView: UICollectionView,
-                               numberOfItemsInSection section: Int) -> Int {
-    guard let section = SectionPayment(rawValue: section) else { return 0 }
-   
-    switch section {
-    case .header:
-     return 1
-    case .paymentMethod:
-     return 2
-    case .continueBtn:
-     return 1
-    }
-  }
-  
-  override func collectionView(_ collectionView: UICollectionView,
-                               cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-    guard let section = SectionPayment(rawValue: indexPath.section) else {
-      return UICollectionViewCell()
-    }
-    
-    switch section {
-    
-    case .header:
-      guard let cell = collectionView.dequeueReusableCell(
-        withReuseIdentifier: PaymentHeaderMethodCollectionViewCell.identifier,
-        for: indexPath) as? PaymentHeaderMethodCollectionViewCell else {
-        return UICollectionViewCell()
-      }
-
-      return cell
-   
-    case .paymentMethod:
-      guard let cell = collectionView.dequeueReusableCell(
-        withReuseIdentifier: MethodCollectionViewCell.identifier,
-        for: indexPath) as? MethodCollectionViewCell else {
-        return UICollectionViewCell()
-      }
-      
-      cell.configure(with: methods[indexPath.row])
-      return cell
-    
-    case .continueBtn:
-      guard let cell = collectionView.dequeueReusableCell(
-        withReuseIdentifier: PaymentButtonsCollectionViewCell.identifier,
-        for: indexPath) as? PaymentButtonsCollectionViewCell else {
-        return UICollectionViewCell()
-      }
-      
-      cell.delegate = self
-      return cell
-    }
-  }
-  
-  override func collectionView(_ collectionView: UICollectionView,
-                               viewForSupplementaryElementOfKind kind: String,
-                               at indexPath: IndexPath) -> UICollectionReusableView {
-    
-    guard let header = collectionView.dequeueReusableSupplementaryView(
-      ofKind: kind,
-      withReuseIdentifier: HeaderSecondSectionCollectionViewCell.identifier,
-      for: indexPath) as? HeaderSecondSectionCollectionViewCell, kind == UICollectionView.elementKindSectionHeader else {
-      return UICollectionReusableView()
-    }
-    header.configure(with: titleMethodPayment)
-    return header
-  }
-  
-}
-
-extension PaymentMethodCollectionViewController: PaymentButtonsCollectionViewCellDelegate {
-
-    // MARK: - PAGO VIRTUAL
-
-    func onVirtualPaymentPressed() {
-        coordinator?.goToFillCardInformationPaymentMethod()
+            return
+        }
     }
 
-    // MARK: - PAGO PRESENCIAL
+    override func viewDidLayoutSubviews() {
 
-    func onPhysicalPaymentPressed() {
-        registerCashPayment()
+        super.viewDidLayoutSubviews()
+
+        collectionView.frame = view.bounds
     }
 
-    // MARK: - REGISTRAR PAGO EN EFECTIVO
+    // MARK: - NAVIGATION BAR
 
-    @MainActor
-    private func registerCashPayment() {
+    private func setUpNavBar() {
+
+        navigationItem.title = "Legalis"
+
+        navigationController?.navigationBar.titleTextAttributes = [
+
+            .font: UIFont(
+                name: "Inter-Regular_SemiBold",
+                size: 17
+            ) ?? UIFont.systemFont(
+                ofSize: 17,
+                weight: .semibold
+            ),
+
+            .kern: -0.43,
+
+            .foregroundColor: UIColor(
+                red: 0,
+                green: 0.0526,
+                blue: 0.1398,
+                alpha: 1
+            )
+        ]
+
+        navigationController?.navigationBar.prefersLargeTitles = false
+
+        navigationItem.largeTitleDisplayMode = .never
+
+        let backBtn = UIBarButtonItem(
+            image: UIImage(systemName: "arrow.backward"),
+            style: .plain,
+            target: self,
+            action: #selector(backBtnTapped)
+        )
+
+        backBtn.tintColor = UIColor(
+            red: 0,
+            green: 0.1063,
+            blue: 0.2393,
+            alpha: 1
+        )
+
+        navigationItem.leftBarButtonItem = backBtn
+
+        let closeBtn = UIBarButtonItem(
+            image: UIImage(named: "closeSymbol") ??
+                UIImage(systemName: "xmark"),
+            style: .plain,
+            target: self,
+            action: #selector(closeBtnTapped)
+        )
+
+        closeBtn.tintColor = backBtn.tintColor
+
+        navigationItem.rightBarButtonItem = closeBtn
+    }
+
+    @objc private func backBtnTapped() {
 
         guard !isCreatingCashPayment else {
-
             return
         }
 
-        guard let clientId = SessionManager.shared.clientId else {
-
-            showPaymentError(
-                "Debes iniciar sesión con un perfil cliente."
-            )
-
-            return
-        }
-
-        guard appointmentId > 0 else {
-
-            showPaymentError(
-                "No se encontró la cita."
-            )
-
-            return
-        }
-
-        let sessionIdentifier = SessionManager.shared.sessionIdentifier
-
-        let requestedAppointmentId = appointmentId
-
-        isCreatingCashPayment = true
-
-        view.isUserInteractionEnabled = false
-
-        navigationController?
-            .navigationBar.isUserInteractionEnabled = false
-
-        navigationController?.isModalInPresentation = true
-
-        let payment = PaymentCreateModel(
-            appointmentId: requestedAppointmentId,
-            paymentMethod: PaymentMethod.cash.rawValue
+        navigationController?.popViewController(
+            animated: true
         )
+    }
 
-        Task { @MainActor [weak self] in
+  @objc private func closeBtnTapped() {
 
-            guard let self = self else {
+      guard !isCreatingCashPayment else {
+          return
+      }
 
-                return
-            }
+      coordinator?.closePaymentSheet()
+  }
 
-            do {
+    // MARK: - REGISTRAR CELDAS
 
-                let response = try await APICaller.shared
-                    .registerPayment(
-                        payment: payment
-                    )
+  private func registerCells() {
 
-                self.finishCashPayment()
+      collectionView.register(
+          PaymentHeaderMethodCollectionViewCell.self,
+          forCellWithReuseIdentifier:
+              PaymentHeaderMethodCollectionViewCell.identifier
+      )
 
-                // Comprobar que la sesión no haya cambiado
+      collectionView.register(
+          PaymentOptionCollectionViewCell.self,
+          forCellWithReuseIdentifier:
+              PaymentOptionCollectionViewCell.identifier
+      )
 
-                guard SessionManager.shared.sessionIdentifier ==
-                        sessionIdentifier,
-                      SessionManager.shared.clientId == clientId else {
+      collectionView.register(
+          MethodCollectionViewCell.self,
+          forCellWithReuseIdentifier:
+              MethodCollectionViewCell.identifier
+      )
 
-                    return
-                }
+      collectionView.register(
+          PaymentButtonsCollectionViewCell.self,
+          forCellWithReuseIdentifier:
+              PaymentButtonsCollectionViewCell.identifier
+      )
 
-                // Validar cita asociada al pago
+      collectionView.register(
+          HeaderSecondSectionCollectionViewCell.self,
+          forSupplementaryViewOfKind:
+              UICollectionView.elementKindSectionHeader,
+          withReuseIdentifier:
+              HeaderSecondSectionCollectionViewCell.identifier
+      )
+  }
 
-                guard let responseAppointmentId = response.appointmentId,
-                      responseAppointmentId == requestedAppointmentId else {
+    // MARK: - COMPOSITIONAL LAYOUT
 
-                    throw APIError.invalidResponse
-                }
+    private func configureLayout() {
 
-                // Validar método de pago
+        let layout = UICollectionViewCompositionalLayout {
+            [weak self] sectionIndex, _ in
 
-                guard response.paymentMethod ==
-                        PaymentMethod.cash.rawValue else {
-
-                    throw APIError.invalidResponse
-                }
-
-                // Validar estado devuelto por FastAPI
-
-                guard response.paymentStatus ==
-                        PaymentStatus.pendingInPerson.rawValue else {
-
-                    throw APIError.invalidResponse
-                }
-
-                // Validar importe
-
-                guard response.amount > 0,
-                      let pendingAmount = Int(exactly: response.amount) else {
-
-                    throw APIError.invalidResponse
-                }
-
-                print("Pago registrado:", response.idPayment)
-
-                print("Cita asociada:", responseAppointmentId)
-
-                print("Valor pendiente:", pendingAmount)
-
-                print("Estado:", response.paymentStatus)
-
-                // Mostrar información de pago presencial
-
-                self.coordinator?.goToPendingCashPayment(
-                    appointmentId: responseAppointmentId,
-                    pendingAmount: pendingAmount
-                )
-
-            } catch {
-
-                self.finishCashPayment()
-
-                guard SessionManager.shared.sessionIdentifier ==
-                        sessionIdentifier,
-                      SessionManager.shared.clientId == clientId,
-                      self.viewIfLoaded?.window != nil else {
-
-                    return
-                }
-
-                self.showPaymentError(
-                    error.localizedDescription
-                )
-            }
+            self?.createSectionLayout(
+                section: sectionIndex
+            )
         }
+
+        collectionView.setCollectionViewLayout(
+            layout,
+            animated: false
+        )
     }
 
-    // MARK: - RESTABLECER INTERFAZ
+  private func createSectionLayout(
+      section: Int
+  ) -> NSCollectionLayoutSection {
 
-    @MainActor
-    private func finishCashPayment() {
+      let sectionType = SectionPayment(
+          rawValue: section
+      ) ?? .header
 
-        isCreatingCashPayment = false
+      let height: NSCollectionLayoutDimension
 
-        view.isUserInteractionEnabled = true
+      switch sectionType {
 
-        navigationController?
-            .navigationBar.isUserInteractionEnabled = true
+      case .header:
+          height = .estimated(200)
 
-        navigationController?.isModalInPresentation = false
-    }
+      case .paymentOption:
+          height = .absolute(80)
+
+      case .paymentMethod:
+          height = .absolute(44)
+
+      case .continueBtn:
+          height = .estimated(
+              showsCashButton ? 68 : 95
+          )
+      }
+
+      let size = NSCollectionLayoutSize(
+          widthDimension: .fractionalWidth(1),
+          heightDimension: height
+      )
+
+      let item = NSCollectionLayoutItem(
+          layoutSize: size
+      )
+
+      let group = NSCollectionLayoutGroup.vertical(
+          layoutSize: size,
+          subitems: [item]
+      )
+
+      let layoutSection = NSCollectionLayoutSection(
+          group: group
+      )
+
+      switch sectionType {
+
+      case .header:
+          break
+
+      case .paymentOption:
+
+          if allowsCashPayment {
+
+              layoutSection.contentInsets =
+                  NSDirectionalEdgeInsets(
+                      top: 8,
+                      leading: 16,
+                      bottom: 12,
+                      trailing: 16
+                  )
+          }
+
+      case .paymentMethod:
+
+          if showsCardMethods {
+
+              let header =
+                  NSCollectionLayoutBoundarySupplementaryItem(
+                      layoutSize: NSCollectionLayoutSize(
+                          widthDimension: .fractionalWidth(1),
+                          heightDimension: .absolute(20)
+                      ),
+                      elementKind:
+                          UICollectionView.elementKindSectionHeader,
+                      alignment: .topLeading
+                  )
+
+              layoutSection.boundarySupplementaryItems = [
+                  header
+              ]
+          }
+
+      case .continueBtn:
+
+          layoutSection.contentInsets =
+              NSDirectionalEdgeInsets(
+                  top: 16,
+                  leading: 16,
+                  bottom: 16,
+                  trailing: 16
+              )
+      }
+
+      return layoutSection
+  }
+
+    // MARK: - ACTUALIZAR BOTONES
+
+  private func updatePaymentButtons() {
+
+      let indexPath = IndexPath(
+          item: 0,
+          section: SectionPayment.continueBtn.rawValue
+      )
+
+      guard let cell = collectionView.cellForItem(
+          at: indexPath
+      ) as? PaymentButtonsCollectionViewCell else {
+          return
+      }
+
+      cell.configure(
+          allowsCashPayment: showsCashButton,
+          showsCardPayment: showsCardMethods,
+          hasSelectedCard:
+              selectedPaymentMethod != nil &&
+              isValidAppointment,
+          isProcessingPayment: isCreatingCashPayment
+      )
+  }
+  
+  private func selectPaymentOption(
+      _ option: PaymentOption
+  ) {
+
+      guard !isCreatingCashPayment,
+            isValidAppointment else {
+          return
+      }
+
+      if option == .cash && !allowsCashPayment {
+          return
+      }
+
+      guard selectedPaymentOption != option else {
+          return
+      }
+
+      selectedPaymentOption = option
+
+      // Limpiar la tarjeta seleccionada anteriormente.
+      selectedPaymentMethod = nil
+
+      // Reconstruir el layout para eliminar los espacios
+      // y encabezados de las secciones ocultas.
+      configureLayout()
+
+      collectionView.reloadData()
+  }
 
     // MARK: - MOSTRAR ERROR
 
@@ -462,8 +389,14 @@ extension PaymentMethodCollectionViewController: PaymentButtonsCollectionViewCel
         _ message: String
     ) {
 
+        guard viewIfLoaded?.window != nil,
+              presentedViewController == nil else {
+
+            return
+        }
+
         let alert = UIAlertController(
-            title: "Pago presencial",
+            title: "Métodos de pago",
             message: message,
             preferredStyle: .alert
         )
@@ -475,9 +408,509 @@ extension PaymentMethodCollectionViewController: PaymentButtonsCollectionViewCel
             )
         )
 
-        present(
-            alert,
-            animated: true
+        present(alert, animated: true)
+    }
+}
+
+// MARK: - COLLECTION VIEW DATA SOURCE
+
+extension PaymentMethodCollectionViewController:
+    UICollectionViewDelegateFlowLayout {
+
+    override func numberOfSections(
+        in collectionView: UICollectionView
+    ) -> Int {
+
+        SectionPayment.allCases.count
+    }
+
+    override func collectionView(
+        _ collectionView: UICollectionView,
+        numberOfItemsInSection section: Int
+    ) -> Int {
+
+        guard let section = SectionPayment(
+            rawValue: section
+        ) else {
+            return 0
+        }
+
+        switch section {
+
+        case .header:
+            return appointment == nil ? 0 : 1
+
+        case .paymentOption:
+            return allowsCashPayment ? 1 : 0
+
+        case .paymentMethod:
+            return showsCardMethods ? methods.count : 0
+
+        case .continueBtn:
+            return isValidAppointment ? 1 : 0
+        }
+    }
+
+    override func collectionView(
+        _ collectionView: UICollectionView,
+        cellForItemAt indexPath: IndexPath
+    ) -> UICollectionViewCell {
+
+        guard let section = SectionPayment(
+            rawValue: indexPath.section
+        ) else {
+            return UICollectionViewCell()
+        }
+
+        switch section {
+
+        case .header:
+
+            guard let cell =
+                collectionView.dequeueReusableCell(
+                    withReuseIdentifier:
+                        PaymentHeaderMethodCollectionViewCell.identifier,
+                    for: indexPath
+                ) as? PaymentHeaderMethodCollectionViewCell else {
+
+                return UICollectionViewCell()
+            }
+
+            if let appointment = appointment {
+                cell.configure(with: appointment)
+            }
+
+            return cell
+
+        case .paymentOption:
+
+            guard let cell =
+                collectionView.dequeueReusableCell(
+                    withReuseIdentifier:
+                        PaymentOptionCollectionViewCell.identifier,
+                    for: indexPath
+                ) as? PaymentOptionCollectionViewCell else {
+
+                return UICollectionViewCell()
+            }
+
+            cell.configure(
+                isCashSelected:
+                    selectedPaymentOption == .cash
+            )
+
+            cell.onOptionSelected = {
+                [weak self] isCash in
+
+                self?.selectPaymentOption(
+                    isCash ? .cash : .card
+                )
+            }
+
+            return cell
+
+        case .paymentMethod:
+
+            guard let cell =
+                collectionView.dequeueReusableCell(
+                    withReuseIdentifier:
+                        MethodCollectionViewCell.identifier,
+                    for: indexPath
+                ) as? MethodCollectionViewCell else {
+
+                return UICollectionViewCell()
+            }
+
+            let method = methods[indexPath.item]
+
+            cell.configure(
+                with: method,
+                isSelected:
+                    selectedPaymentMethod == method
+            )
+
+            return cell
+
+        case .continueBtn:
+
+            guard let cell =
+                collectionView.dequeueReusableCell(
+                    withReuseIdentifier:
+                        PaymentButtonsCollectionViewCell.identifier,
+                    for: indexPath
+                ) as? PaymentButtonsCollectionViewCell else {
+
+                return UICollectionViewCell()
+            }
+
+            cell.delegate = self
+
+            cell.configure(
+                allowsCashPayment: showsCashButton,
+                showsCardPayment: showsCardMethods,
+                hasSelectedCard:
+                    selectedPaymentMethod != nil &&
+                    isValidAppointment,
+                isProcessingPayment:
+                    isCreatingCashPayment
+            )
+
+            return cell
+        }
+    }
+
+    override func collectionView(
+        _ collectionView: UICollectionView,
+        viewForSupplementaryElementOfKind kind: String,
+        at indexPath: IndexPath
+    ) -> UICollectionReusableView {
+
+        guard kind ==
+                UICollectionView.elementKindSectionHeader,
+
+              let header =
+                collectionView.dequeueReusableSupplementaryView(
+                    ofKind: kind,
+                    withReuseIdentifier:
+                        HeaderSecondSectionCollectionViewCell.identifier,
+                    for: indexPath
+                ) as? HeaderSecondSectionCollectionViewCell else {
+
+            return UICollectionReusableView()
+        }
+
+        header.configure(
+            with: "TIPO DE TARJETA"
         )
+
+        return header
+    }
+
+    // MARK: - SELECCIONAR CRÉDITO O DÉBITO
+
+    override func collectionView(
+        _ collectionView: UICollectionView,
+        didSelectItemAt indexPath: IndexPath
+    ) {
+
+        collectionView.deselectItem(
+            at: indexPath,
+            animated: false
+        )
+
+        guard indexPath.section ==
+                SectionPayment.paymentMethod.rawValue,
+
+              !isCreatingCashPayment,
+
+              showsCardMethods,
+
+              methods.indices.contains(
+                indexPath.item
+              ) else {
+
+            return
+        }
+
+        selectedPaymentMethod =
+            methods[indexPath.item]
+
+        collectionView.reloadSections(
+            IndexSet(
+                integer:
+                    SectionPayment.paymentMethod.rawValue
+            )
+        )
+
+        updatePaymentButtons()
+    }
+}
+
+// MARK: - ACCIONES DE PAGO
+
+extension PaymentMethodCollectionViewController:
+    PaymentButtonsCollectionViewCellDelegate {
+
+    // MARK: - PAGO CON TARJETA
+
+  func onVirtualPaymentPressed() {
+
+      guard !isCreatingCashPayment,
+            isValidAppointment,
+            selectedPaymentOption == .card else {
+
+          showPaymentError(
+              "La cita no está disponible para realizar el pago con tarjeta."
+          )
+
+          return
+      }
+
+      guard let selectedMethod = selectedPaymentMethod,
+
+            selectedMethod == .creditCard ||
+            selectedMethod == .debitCard else {
+
+          showPaymentError(
+              "Selecciona una tarjeta de crédito o débito."
+          )
+
+          return
+      }
+
+      coordinator?.goToFillCardInformationPaymentMethod(
+          paymentMethod: selectedMethod
+      )
+  }
+
+    // MARK: - PAGO EN EFECTIVO
+
+  func onPhysicalPaymentPressed() {
+
+      guard !isCreatingCashPayment,
+            showsCashButton else {
+
+          return
+      }
+
+      registerCashPayment()
+  }
+
+  // MARK: - CONTRATAR CITA Y REGISTRAR PAGO EN EFECTIVO
+
+  private func registerCashPayment() {
+
+      guard !isCreatingCashPayment else {
+          return
+      }
+
+      guard let clientId = SessionManager.shared.clientId else {
+
+          showPaymentError(
+              "Debes iniciar sesión con un perfil cliente."
+          )
+
+          return
+      }
+
+      guard let coordinator = coordinator,
+
+            let appointment = appointment,
+
+            appointment.idClient == clientId,
+
+            appointment.isValid,
+
+            allowsCashPayment,
+
+            showsCashButton else {
+
+          showPaymentError(
+              "La contratación no permite registrar un pago presencial."
+          )
+
+          return
+      }
+
+      let sessionIdentifier = appointment.sessionIdentifier
+
+      // Bloquear la interfaz mientras se registra
+      // la cita junto con su pago.
+
+      isCreatingCashPayment = true
+
+      view.isUserInteractionEnabled = false
+
+      navigationController?
+          .navigationBar.isUserInteractionEnabled = false
+
+      navigationController?
+          .interactivePopGestureRecognizer?.isEnabled = false
+
+      navigationController?.isModalInPresentation = true
+
+      updatePaymentButtons()
+
+      // Construir la solicitud definitiva.
+
+      let request = AppointmentCreateModel(
+
+          startTime: appointment.startTime,
+
+          durationHours: appointment.durationHours,
+
+          modality: appointment.modality,
+
+          idLawyer: appointment.idLawyer,
+
+          paymentMethod: PaymentMethod.cash.rawValue,
+
+          expectedPrice: appointment.price
+      )
+
+      Task { @MainActor [weak self] in
+
+          guard let self = self else {
+              return
+          }
+
+          do {
+
+              // FastAPI registra la cita y el pago
+              // dentro de una misma transacción.
+
+              let response = try await APICaller.shared
+                  .createAppointment(
+                      appointment: request
+                  )
+
+              // Comprobar que la sesión sigue vigente.
+
+              guard SessionManager.shared.sessionIdentifier ==
+                      sessionIdentifier,
+
+                    SessionManager.shared.clientId ==
+                      clientId else {
+
+                  self.finishCashPayment()
+
+                  return
+              }
+
+              // Validar el pago incluido en la respuesta.
+
+              guard response.payments.count == 1,
+
+                    let payment = response.payments.first,
+
+                    payment.idPayment > 0,
+
+                    payment.appointmentId ==
+                      response.idAppointment,
+
+                    payment.paymentMethod ==
+                      PaymentMethod.cash.rawValue,
+
+                    payment.paymentStatus ==
+                      PaymentStatus.pendingInPerson.rawValue,
+
+                    let pendingAmount = Int(
+                      exactly: payment.amount
+                    ),
+
+                    pendingAmount > 0,
+
+                    pendingAmount == appointment.price else {
+
+                  throw APIError.invalidResponse
+              }
+
+              // Validar y conservar la cita real
+              // dentro del coordinador.
+
+              guard coordinator.didCreateAppointment(
+                  response
+              ) else {
+
+                  throw APIError.invalidResponse
+              }
+
+              self.finishCashPayment()
+
+              guard self.viewIfLoaded?.window != nil else {
+                  return
+              }
+
+              print("Cita registrada:", response.idAppointment)
+
+              print("Pago registrado:", payment.idPayment)
+
+              print("Cliente:", response.idClient)
+
+              print("Abogado:", response.idLawyer)
+
+              print("Valor pendiente:", pendingAmount)
+
+              print("Estado cita:", response.appointmentStatus)
+
+              print("Estado pago:", payment.paymentStatus)
+
+              // Mostrar el resultado de la contratación.
+
+              coordinator.goToPendingCashPayment(
+
+                  appointmentId: response.idAppointment,
+
+                  pendingAmount: pendingAmount
+              )
+
+          } catch {
+
+              self.finishCashPayment()
+
+              guard SessionManager.shared.sessionIdentifier ==
+                      sessionIdentifier,
+
+                    SessionManager.shared.clientId ==
+                      clientId,
+
+                    self.viewIfLoaded?.window != nil else {
+
+                  return
+              }
+
+              // No asumir que la cita no existe.
+              // El servidor pudo registrarla antes de
+              // perderse la conexión con el dispositivo.
+
+              let alert = UIAlertController(
+
+                  title: "Verificar contratación",
+
+                  message: """
+                  \(error.localizedDescription)
+
+                  Consulta Mis citas antes de intentar contratar nuevamente.
+                  """,
+
+                  preferredStyle: .alert
+              )
+
+              alert.addAction(
+
+                  UIAlertAction(
+
+                      title: "Aceptar",
+
+                      style: .default
+
+                  ) { [weak self] _ in
+
+                      self?.coordinator?.closePaymentSheet()
+                  }
+              )
+
+              self.present(alert, animated: true)
+          }
+      }
+  }
+
+    // MARK: - RESTABLECER INTERFAZ
+
+    private func finishCashPayment() {
+
+        isCreatingCashPayment = false
+
+        view.isUserInteractionEnabled = true
+
+        navigationController?
+            .navigationBar.isUserInteractionEnabled = true
+
+        navigationController?
+            .interactivePopGestureRecognizer?.isEnabled = true
+
+        navigationController?.isModalInPresentation = false
+
+        updatePaymentButtons()
     }
 }

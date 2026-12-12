@@ -7,139 +7,386 @@
 
 import UIKit
 
+@MainActor
 protocol PaymentButtonsCollectionViewCellDelegate: AnyObject {
-  func onVirtualPaymentPressed()
-  func onPhysicalPaymentPressed()
+    func onVirtualPaymentPressed()
+    func onPhysicalPaymentPressed()
 }
 
-class PaymentButtonsCollectionViewCell: UICollectionViewCell {
-      
-  static let identifier = "PaymentButtonsCollectionViewCell"
-   
-  weak var delegate: PaymentButtonsCollectionViewCellDelegate?
-  
-  let virtualPayBtn = UIButton()
-  let physicalPayBtn = UIButton()
-  
-  private let poweredLabel: UILabel = {
-    let label = UILabel()
-    label.text = "Powered by"
-    label.numberOfLines = 0
-    label.textAlignment = .left
-    label.font = UIFont(name: "Inter-Regular", size: 11)
-    label.textColor = #colorLiteral(red: 0.3645370603, green: 0.3682664633, blue: 0.3890590072, alpha: 1)
-    
-    label.translatesAutoresizingMaskIntoConstraints = false
-    return label
-  }()
-  
-  private let nuveiLogo: UIImageView = {
-    let img = UIImageView()
-    img.image = UIImage(named: "nuveiLogo")
-    img.contentMode = .scaleAspectFill
-    img.widthAnchor.constraint(equalToConstant: 39).isActive = true
-    img.heightAnchor.constraint(equalToConstant: 13).isActive = true
-    img.translatesAutoresizingMaskIntoConstraints = false
-    return img
-  }()
-    
-    override init(frame: CGRect) {
-      super.init(frame: frame)
-      setUpBtn()
-      setUpUI()
-    }
-    
-    required init?(coder: NSCoder) {
-      fatalError("init(coder:) has not been implemented")
-    }
-    
-    private func setUpBtn() {
-      Utilities.customButtonStyle(virtualPayBtn,
-                                  appearance: .plain(),
-                                  title: "Pagar Virtual",
-                                  image: UIImage(systemName: "creditcard"),
-                                  imagePlacement: .trailing,
-                                  imagePadding: 200,
-                                  cornerRadius: 8,
-                                  cornerStyle: nil,
-                                  backgroundColor: UIColor(red: 0, green: 0.1063321754, blue: 0.2393084168, alpha: 1),
-                                  baseForeground: .systemBackground,
-                                  width: nil,
-                                  height: 52,
-                                  target: self,
-                                  action: #selector(dipTapVirtualPaymentBtn))
-      virtualPayBtn.translatesAutoresizingMaskIntoConstraints = false
-      
-      Utilities.customButtonStyle(physicalPayBtn,
-                                  appearance: .plain(),
-                                  title: "Pagar en Efectivo",
-                                  image: UIImage(named: "cash"),
-                                  imagePlacement: .trailing,
-                                  imagePadding: 170,
-                                  cornerRadius: 8,
-                                  cornerStyle: nil,
-                                  backgroundColor: UIColor(red: 0.9411144257, green: 0.9408066869, blue: 0.9615796208, alpha: 1),
-                                  baseForeground: UIColor(red: 0.002019579057, green: 0.05263461918, blue: 0.139893055, alpha: 1),
-                                  width: nil,
-                                  height: 52,
-                                  target: self,
-                                  action: #selector(dipTapPhysicalPaymentBtn))
-      
-      physicalPayBtn.layer.borderColor = #colorLiteral(red: 0.002019579057, green: 0.05263461918, blue: 0.139893055, alpha: 1)
-      physicalPayBtn.layer.borderWidth = 2
-      physicalPayBtn.translatesAutoresizingMaskIntoConstraints = false
-      
-      
-    }
-    
-    private func setUpUI() {
-      
-      
-      let nuveiStack = UIStackView(arrangedSubviews: [
-        poweredLabel,
-        nuveiLogo
-      ])
-      nuveiStack.axis = .horizontal
-      nuveiStack.spacing = 5
-      nuveiStack.alignment = .center
-      nuveiStack.distribution = .fill
-      nuveiStack.translatesAutoresizingMaskIntoConstraints = false
-      
-      
-      let btnsStack = UIStackView(arrangedSubviews: [
-        virtualPayBtn,
-        physicalPayBtn
-      ])
-      btnsStack.axis = .vertical
-      btnsStack.spacing = 12
-      btnsStack.distribution = .fill
-      
+class PaymentButtonsCollectionViewCell:
+    UICollectionViewCell {
 
-      btnsStack.translatesAutoresizingMaskIntoConstraints = false
-      
-      contentView.addSubview(btnsStack)
-      contentView.addSubview(nuveiStack)
-      
-      NSLayoutConstraint.activate([
-        btnsStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-        btnsStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-        btnsStack.topAnchor.constraint(equalTo: contentView.topAnchor),
-        btnsStack.bottomAnchor.constraint(equalTo: nuveiStack.topAnchor, constant: -12),
-        nuveiStack.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-        
-        nuveiStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16),
-      ])
+    static let identifier =
+        "PaymentButtonsCollectionViewCell"
+
+    weak var delegate:
+        PaymentButtonsCollectionViewCellDelegate?
+
+    let virtualPayBtn = UIButton()
+
+    let physicalPayBtn = UIButton()
+
+    private var allowsCashPayment = false
+
+    private var showsCardPayment = false
+
+    private let primaryColor = UIColor(
+        red: 0,
+        green: 0.1063,
+        blue: 0.2393,
+        alpha: 1
+    )
+
+    private let poweredLabel: UILabel = {
+
+        let label = UILabel()
+
+        label.text = "Powered by"
+
+        label.font = UIFont(
+            name: "Inter-Regular",
+            size: 11
+        ) ?? .systemFont(ofSize: 11)
+
+        label.textColor = .secondaryLabel
+
+        return label
+    }()
+
+    private let nuveiLogo: UIImageView = {
+
+        let image = UIImageView()
+
+        image.image = UIImage(
+            named: "nuveiLogo"
+        )
+
+        image.contentMode = .scaleAspectFit
+
+        image.translatesAutoresizingMaskIntoConstraints =
+            false
+
+        NSLayoutConstraint.activate([
+
+            image.widthAnchor.constraint(
+                equalToConstant: 39
+            ),
+
+            image.heightAnchor.constraint(
+                equalToConstant: 13
+            )
+        ])
+
+        return image
+    }()
+
+    private lazy var footerStack: UIStackView = {
+
+        let nuveiStack = UIStackView(
+            arrangedSubviews: [
+                poweredLabel,
+                nuveiLogo
+            ]
+        )
+
+        nuveiStack.axis = .horizontal
+
+        nuveiStack.spacing = 5
+
+        nuveiStack.alignment = .center
+
+        let stack = UIStackView(
+            arrangedSubviews: [
+                nuveiStack
+            ]
+        )
+
+        stack.axis = .vertical
+
+        stack.alignment = .center
+
+        return stack
+    }()
+
+    override init(frame: CGRect) {
+
+        super.init(frame: frame)
+
+        setUpButtons()
+
+        setUpUI()
+
+        configure(
+            allowsCashPayment: false,
+            showsCardPayment: true,
+            hasSelectedCard: false
+        )
     }
-  
-  
-  @objc func dipTapVirtualPaymentBtn() {
-    delegate?.onVirtualPaymentPressed()
-    print("Hola")
-    
-  }
-  
-  @objc func dipTapPhysicalPaymentBtn() {
-    delegate?.onPhysicalPaymentPressed()
-    
-  }
+
+    required init?(coder: NSCoder) {
+
+        fatalError(
+            "init(coder:) has not been implemented"
+        )
+    }
+
+    // MARK: - CONFIGURAR BOTONES
+
+    private func setUpButtons() {
+
+        var cardConfiguration =
+            UIButton.Configuration.filled()
+
+        cardConfiguration.title =
+            "Pagar con tarjeta"
+
+        cardConfiguration.image =
+            UIImage(systemName: "creditcard")
+
+        cardConfiguration.imagePlacement =
+            .trailing
+
+        cardConfiguration.imagePadding = 12
+
+        cardConfiguration.cornerStyle = .medium
+
+        cardConfiguration.baseBackgroundColor =
+            primaryColor
+
+        cardConfiguration.baseForegroundColor =
+            .white
+
+        virtualPayBtn.configuration =
+            cardConfiguration
+
+        virtualPayBtn.addTarget(
+            self,
+            action: #selector(
+                dipTapVirtualPaymentBtn
+            ),
+            for: .touchUpInside
+        )
+
+        var cashConfiguration =
+            UIButton.Configuration.filled()
+
+        cashConfiguration.title =
+            "Pagar en efectivo"
+
+        cashConfiguration.image =
+            UIImage(named: "cash") ??
+            UIImage(systemName: "banknote")
+
+        cashConfiguration.imagePlacement =
+            .trailing
+
+        cashConfiguration.imagePadding = 12
+
+        cashConfiguration.cornerStyle = .medium
+
+        cashConfiguration.baseBackgroundColor =
+            primaryColor
+
+        cashConfiguration.baseForegroundColor =
+            .white
+
+        physicalPayBtn.configuration =
+            cashConfiguration
+
+        physicalPayBtn.addTarget(
+            self,
+            action: #selector(
+                dipTapPhysicalPaymentBtn
+            ),
+            for: .touchUpInside
+        )
+
+        virtualPayBtn.translatesAutoresizingMaskIntoConstraints =
+            false
+
+        physicalPayBtn.translatesAutoresizingMaskIntoConstraints =
+            false
+
+        let cardHeight =
+            virtualPayBtn.heightAnchor.constraint(
+                equalToConstant: 52
+            )
+
+        let cashHeight =
+            physicalPayBtn.heightAnchor.constraint(
+                equalToConstant: 52
+            )
+
+        // Evitar conflictos al ocultar botones
+        // dentro del UIStackView.
+
+        cardHeight.priority =
+            UILayoutPriority(999)
+
+        cashHeight.priority =
+            UILayoutPriority(999)
+
+        NSLayoutConstraint.activate([
+
+            cardHeight,
+
+            cashHeight
+        ])
+    }
+
+    // MARK: - CONFIGURAR INTERFAZ
+
+    private func setUpUI() {
+
+        let globalStack = UIStackView(
+            arrangedSubviews: [
+
+                virtualPayBtn,
+
+                physicalPayBtn,
+
+                footerStack
+            ]
+        )
+
+        globalStack.axis = .vertical
+
+        globalStack.spacing = 12
+
+        globalStack.translatesAutoresizingMaskIntoConstraints =
+            false
+
+        contentView.addSubview(globalStack)
+
+        NSLayoutConstraint.activate([
+
+            globalStack.topAnchor.constraint(
+                equalTo: contentView.topAnchor
+            ),
+
+            globalStack.leadingAnchor.constraint(
+                equalTo: contentView.leadingAnchor
+            ),
+
+            globalStack.trailingAnchor.constraint(
+                equalTo: contentView.trailingAnchor
+            ),
+
+            globalStack.bottomAnchor.constraint(
+                equalTo: contentView.bottomAnchor,
+                constant: -16
+            )
+        ])
+    }
+
+    // MARK: - CONFIGURAR ACCIONES DISPONIBLES
+
+    func configure(
+        allowsCashPayment: Bool,
+        showsCardPayment: Bool,
+        hasSelectedCard: Bool,
+        isProcessingPayment: Bool = false
+    ) {
+
+        self.allowsCashPayment =
+            allowsCashPayment
+
+        self.showsCardPayment =
+            showsCardPayment
+
+        // Mostrar exclusivamente el botón
+        // correspondiente al método seleccionado.
+
+        virtualPayBtn.isHidden =
+            !showsCardPayment
+
+        physicalPayBtn.isHidden =
+            !allowsCashPayment
+
+        // Nuvei solamente corresponde
+        // a los pagos electrónicos.
+
+        footerStack.isHidden =
+            !showsCardPayment
+
+        // Habilitar o deshabilitar acciones.
+
+        virtualPayBtn.isEnabled =
+            showsCardPayment &&
+            hasSelectedCard &&
+            !isProcessingPayment
+
+        physicalPayBtn.isEnabled =
+            allowsCashPayment &&
+            !isProcessingPayment
+
+        // Indicador de procesamiento.
+
+        if var configuration =
+            physicalPayBtn.configuration {
+
+            configuration.showsActivityIndicator =
+                isProcessingPayment &&
+                allowsCashPayment
+
+            configuration.title =
+                isProcessingPayment &&
+                allowsCashPayment
+
+                ? "Registrando pago..."
+
+                : "Pagar en efectivo"
+
+            physicalPayBtn.configuration =
+                configuration
+        }
+    }
+
+    // MARK: - PAGO CON TARJETA
+
+    @objc private func dipTapVirtualPaymentBtn() {
+
+        guard showsCardPayment,
+
+              !virtualPayBtn.isHidden,
+
+              virtualPayBtn.isEnabled else {
+
+            return
+        }
+
+        delegate?.onVirtualPaymentPressed()
+    }
+
+    // MARK: - PAGO EN EFECTIVO
+
+    @objc private func dipTapPhysicalPaymentBtn() {
+
+        guard allowsCashPayment,
+
+              !physicalPayBtn.isHidden,
+
+              physicalPayBtn.isEnabled else {
+
+            return
+        }
+
+        delegate?.onPhysicalPaymentPressed()
+    }
+
+    // MARK: - REUTILIZACIÓN
+
+    override func prepareForReuse() {
+
+        super.prepareForReuse()
+
+        delegate = nil
+
+        configure(
+            allowsCashPayment: false,
+            showsCardPayment: true,
+            hasSelectedCard: false,
+            isProcessingPayment: false
+        )
+    }
 }

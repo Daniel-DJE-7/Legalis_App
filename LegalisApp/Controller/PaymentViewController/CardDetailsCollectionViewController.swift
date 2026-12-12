@@ -25,6 +25,9 @@ class CardDetailsCollectionViewController: CoreCollectionViewController {
   
   weak var coordinator: BookingCoordinator?
   
+  var appointment: AppointmentDraftModel?
+  var paymentMethod: PaymentMethod?
+  
     override func viewDidLoad() {
         super.viewDidLoad()
       collectionView.backgroundColor = .systemGray6
@@ -68,11 +71,29 @@ class CardDetailsCollectionViewController: CoreCollectionViewController {
       alpha: 1)
    
     navigationItem.leftBarButtonItem = backBtn
+    
+    let closeBtn = UIBarButtonItem(
+        image: UIImage(named: "closeSymbol") ??
+            UIImage(systemName: "xmark"),
+        style: .plain,
+        target: self,
+        action: #selector(closeBtnTapped)
+    )
+
+    closeBtn.tintColor = backBtn.tintColor
+
+    navigationItem.rightBarButtonItem = closeBtn
   
   }
   
   @objc func backBtnTapped() {
-    dismiss(animated: true)
+    navigationController?.popViewController(
+        animated: true
+    )
+  }
+  
+  @objc private func closeBtnTapped() {
+      coordinator?.closePaymentSheet()
   }
 
   private func registerCells() {
@@ -260,18 +281,57 @@ extension CardDetailsCollectionViewController: UICollectionViewDelegateFlowLayou
   
 }
 
-extension CardDetailsCollectionViewController: ContinueButtonCollectionViewCellDelegate {
+extension CardDetailsCollectionViewController:
+    ContinueButtonCollectionViewCellDelegate {
 
     func onContinueBtnTapped() {
 
-        // TODO: Integrar pasarela de pagos Nuvei.
-        // Navegar únicamente cuando el pago sea aprobado.
+        guard let appointment = appointment,
 
-        // coordinator?.goToPayWithYourCardNowSuccessfull()
+              appointment.isValid,
+
+              let paymentMethod = paymentMethod,
+
+              paymentMethod == .creditCard ||
+              paymentMethod == .debitCard else {
+
+            let alert = UIAlertController(
+                title: "Pago con tarjeta",
+                message: "La contratación o el método de pago no es válido.",
+                preferredStyle: .alert
+            )
+
+            alert.addAction(
+                UIAlertAction(
+                    title: "Aceptar",
+                    style: .default
+                )
+            )
+
+            present(alert, animated: true)
+
+            return
+        }
+
+        // TODO: Integrar Nuvei.
+        // No registrar citas ni pagos simulados.
+
+        let message: String
+
+        if appointment.modality == "IN_PERSON" {
+
+            message =
+                "El pago con tarjeta todavía no está disponible. Puedes regresar y seleccionar el pago en efectivo."
+
+        } else {
+
+            message =
+                "El pago con tarjeta todavía no está disponible. Las citas virtuales requieren un pago electrónico."
+        }
 
         let alert = UIAlertController(
             title: "Pago con tarjeta",
-            message: "El pago con tarjeta todavía no está disponible. Por ahora puedes utilizar el pago presencial.",
+            message: message,
             preferredStyle: .alert
         )
 

@@ -7,7 +7,42 @@
 
 import Foundation
 
-// MARK: - CREAR CITA
+// MARK: - CONTRATACIÓN TEMPORAL
+
+struct AppointmentDraftModel {
+
+    let idClient: Int
+    let idLawyer: Int
+    let lawyerName: String
+
+    let startTime: Date
+    let finalHour: Date
+    let durationHours: Int
+
+    let modality: String
+    let hourlyRate: Int
+
+    let sessionIdentifier: UUID
+
+    var price: Int {
+        hourlyRate * durationHours
+    }
+
+    @MainActor
+    var isValid: Bool {
+
+        SessionManager.shared.clientId == idClient &&
+        SessionManager.shared.sessionIdentifier == sessionIdentifier &&
+        idLawyer > 0 &&
+        durationHours > 0 &&
+        hourlyRate > 0 &&
+        startTime > Date() &&
+        finalHour > startTime &&
+        (modality == "VIRTUAL" || modality == "IN_PERSON")
+    }
+}
+
+// MARK: - CONTRATAR CITA Y REGISTRAR PAGO
 
 struct AppointmentCreateModel: Encodable {
 
@@ -15,6 +50,9 @@ struct AppointmentCreateModel: Encodable {
     let durationHours: Int
     let modality: String
     let idLawyer: Int
+
+    let paymentMethod: String
+    let expectedPrice: Int
 }
 
 // MARK: - ACTUALIZAR O REAGENDAR CITA

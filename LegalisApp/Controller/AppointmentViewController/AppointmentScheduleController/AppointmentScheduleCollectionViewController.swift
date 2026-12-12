@@ -31,8 +31,7 @@ class AppointmentScheduleCollectionViewController: CoreCollectionViewController 
     }
 
     private var isCreatingAppointment = false
-    private var registeredAppointment: AppointmentResponseModel?
-
+  
     private var selectedSlots: [LawyerAvailableSlotModel] = []
     private var selectedModality: AppointmentModality?
 
@@ -780,6 +779,35 @@ class AppointmentScheduleCollectionViewController: CoreCollectionViewController 
             .isEnabled = true
     }
   
+  // MARK: - RESTABLECER CONTRATACIÓN ABANDONADA
+  private func resetBookingSelection() {
+
+      guard !isRescheduling else {
+          return
+      }
+
+      selectedDate = nil
+
+      selectedSlots.removeAll()
+
+      selectedModality = nil
+
+      availableSlots.removeAll()
+
+      dayStates.removeAll()
+
+      requestedAvailabilityDate = nil
+
+      isLoadingAvailability = false
+
+      finishCreatingAppointment()
+
+      collectionView.reloadData()
+
+      // Consultar nuevamente los horarios del abogado.
+      loadLawyerSchedules()
+  }
+  
   // MARK: - REAGENDAR CITA
 
   private func rescheduleExistingAppointment() {
@@ -1076,8 +1104,7 @@ extension AppointmentScheduleCollectionViewController:
 
         guard !isLoadingAvailability,
               !isLoadingHolidays,
-              !isCreatingAppointment,
-              registeredAppointment == nil else {
+              !isCreatingAppointment else {
 
             return
         }
@@ -1157,8 +1184,7 @@ extension AppointmentScheduleCollectionViewController:
 
         guard !isLoadingSchedules,
               !isLoadingHolidays,
-              !isCreatingAppointment,
-              registeredAppointment == nil else {
+              !isCreatingAppointment else {
 
             return
         }
@@ -1195,8 +1221,7 @@ extension AppointmentScheduleCollectionViewController:
         didChangeMonth date: Date
     ) {
 
-        guard !isCreatingAppointment,
-              registeredAppointment == nil else {
+        guard !isCreatingAppointment else {
 
             collectionView.reloadSections(
                 IndexSet(
@@ -1253,9 +1278,7 @@ extension AppointmentScheduleCollectionViewController:
         didSelect modality: AppointmentModality
     ) {
 
-        guard !isCreatingAppointment,
-              registeredAppointment == nil else {
-
+        guard !isCreatingAppointment else {
             return
         }
 
@@ -1269,22 +1292,24 @@ extension AppointmentScheduleCollectionViewController:
     }
 }
 
-// MARK: - Registrar cita y continuar al pago
+// MARK: - PREPARAR CONTRATACIÓN Y CONTINUAR AL PAGO
 
-extension AppointmentScheduleCollectionViewController:
-    ContinueButtonCollectionViewCellDelegate {
+extension AppointmentScheduleCollectionViewController: ContinueButtonCollectionViewCellDelegate {
 
     func onContinueBtnTapped() {
 
-      if isRescheduling {
+        // MARK: - REAGENDAR CITA EXISTENTE
 
-          rescheduleExistingAppointment()
+        if isRescheduling {
 
-          return
-      }
-      
+            rescheduleExistingAppointment()
+
+            return
+        }
+
+        // MARK: - NUEVA CONTRATACIÓN
+
         guard !isCreatingAppointment else {
-
             return
         }
 
@@ -1306,25 +1331,7 @@ extension AppointmentScheduleCollectionViewController:
             return
         }
 
-        // Reutilizar cita previamente registrada
-
-        if let appointment = registeredAppointment {
-
-            guard appointment.idClient == clientId else {
-
-                showScheduleError(
-                    "La cita no pertenece al perfil activo."
-                )
-
-                return
-            }
-
-            coordinator.didCreateAppointment(appointment)
-
-            return
-        }
-
-        // Comprobar consultas pendientes
+        // Comprobar consultas pendientes.
 
         guard !isLoadingSchedules,
               !isLoadingAvailability,
@@ -1337,7 +1344,7 @@ extension AppointmentScheduleCollectionViewController:
             return
         }
 
-        // Validar abogado
+        // Validar abogado.
 
         guard lawyerId > 0 else {
 
@@ -1348,7 +1355,7 @@ extension AppointmentScheduleCollectionViewController:
             return
         }
 
-        // Validar fecha seleccionada
+        // Validar fecha seleccionada.
 
         guard let selectedDate = selectedDate else {
 
@@ -1370,9 +1377,16 @@ extension AppointmentScheduleCollectionViewController:
             return
         }
 
-        // Validar horas
+        // Ordenar y validar las horas seleccionadas.
 
-        guard let firstSlot = selectedSlots.first else {
+        let slots = selectedSlots.sorted {
+
+            $0.startTime < $1.startTime
+        }
+
+        guard let firstSlot = slots.first,
+
+              let lastSlot = slots.last else {
 
             showScheduleError(
                 "Selecciona una o varias horas disponibles."
@@ -1381,7 +1395,7 @@ extension AppointmentScheduleCollectionViewController:
             return
         }
 
-        guard areConsecutiveSlots(selectedSlots) else {
+        guard areConsecutiveSlots(slots) else {
 
             showScheduleError(
                 "Las horas seleccionadas deben ser consecutivas."
@@ -1394,20 +1408,41 @@ extension AppointmentScheduleCollectionViewController:
 
             selectedSlots.removeAll()
 
-            collectionView.reloadSections(
-                IndexSet(
-                    integer: SectionTypeAppointment.hours.rawValue
-                )
-            )
+            availableSlots.removeAll()
 
-            showScheduleError(
-                "El horario seleccionado ya no está disponible."
+            collectionView.reloadData()
+
+            loadAvailability(
+                for: dateKey(selectedDate)
             )
 
             return
         }
 
-        // Validar modalidad
+        // Comprobar que las horas siguen perteneciendo
+        // a la disponibilidad consultada.
+
+        guard slots.allSatisfy({ selectedSlot in
+
+            availableSlots.contains { availableSlot in
+
+                availableSlot.startTime ==
+                    selectedSlot.startTime &&
+
+                availableSlot.endTime ==
+                    selectedSlot.endTime
+            }
+
+        }) else {
+
+            showScheduleError(
+                "Una o varias horas seleccionadas ya no están disponibles."
+            )
+
+            return
+        }
+
+        // Validar modalidad.
 
         guard let modality = selectedModality else {
 
@@ -1418,18 +1453,23 @@ extension AppointmentScheduleCollectionViewController:
             return
         }
 
-        // Construir solicitud
+        // Conservar los datos de la selección en memoria.
 
-        let appointment = AppointmentCreateModel(
-            startTime: firstSlot.startTime,
-            durationHours: selectedSlots.count,
-            modality: modality.rawValue,
-            idLawyer: lawyerId
-        )
+        let requestedLawyerId = lawyerId
 
-        let sessionIdentifier = SessionManager.shared.sessionIdentifier
+        let requestedStartTime = firstSlot.startTime
 
-        // Bloquear navegación durante el registro
+        let requestedFinalHour = lastSlot.endTime
+
+        let requestedDuration = slots.count
+
+        let requestedModality = modality.rawValue
+
+        let sessionIdentifier =
+            SessionManager.shared.sessionIdentifier
+
+        // Bloquear temporalmente la navegación mientras
+        // se consulta la información del abogado.
 
         isCreatingAppointment = true
 
@@ -1439,56 +1479,129 @@ extension AppointmentScheduleCollectionViewController:
             .interactivePopGestureRecognizer?
             .isEnabled = false
 
-        // Registrar cita en FastAPI
+        // Consultar información actualizada del abogado.
+        // Esta operación es GET, no registra ninguna cita.
 
         Task { @MainActor [weak self] in
 
             guard let self = self else {
-
                 return
             }
 
             do {
 
-                let response = try await APICaller.shared
-                    .createAppointment(
-                        appointment: appointment
-                    )
+                let lawyers = try await APICaller.shared
+                    .getLawyers()
 
                 self.finishCreatingAppointment()
 
-                // Comprobar sesión vigente
+                // Comprobar que la sesión sigue vigente.
 
                 guard SessionManager.shared.sessionIdentifier ==
                         sessionIdentifier,
 
-                      SessionManager.shared.clientId == clientId else {
+                      SessionManager.shared.clientId ==
+                        clientId,
+
+                      self.lawyerId == requestedLawyerId,
+
+                      self.viewIfLoaded?.window != nil,
+
+                      self.navigationController?
+                        .topViewController === self else {
 
                     return
                 }
 
-                // Validar propiedad de la cita
+                // Obtener el abogado seleccionado.
 
-                guard response.idClient == clientId,
+                guard let lawyer = lawyers.first(where: {
 
-                      response.idLawyer == self.lawyerId else {
+                    $0.idLawyer == requestedLawyerId
 
-                    throw APIError.invalidResponse
+                }) else {
+
+                    self.showScheduleError(
+                        "No se encontró el abogado seleccionado."
+                    )
+
+                    return
                 }
 
-                // Conservar cita registrada
+                // Obtener la tarifa actual del abogado.
 
-                self.registeredAppointment = response
+                guard let hourlyRate = lawyer.hourlyRate,
 
-                print("Cita registrada:", response.idAppointment)
-                print("Cliente:", response.idClient)
-                print("Abogado:", response.idLawyer)
-                print("Precio total:", response.price)
-                print("Estado:", response.appointmentStatus)
+                      hourlyRate > 0 else {
 
-                // Continuar al resumen de pago
+                    self.showScheduleError(
+                        "El abogado todavía no tiene una tarifa válida."
+                    )
 
-                coordinator.didCreateAppointment(response)
+                    return
+                }
+
+                // Evitar desbordamientos al calcular el precio.
+
+                let (_, overflow) =
+                    hourlyRate.multipliedReportingOverflow(
+                        by: requestedDuration
+                    )
+
+                guard !overflow else {
+
+                    self.showScheduleError(
+                        "No fue posible calcular el precio de la cita."
+                    )
+
+                    return
+                }
+
+                // Crear únicamente una contratación temporal.
+                // No existe todavía un ID de cita.
+
+                let draft = AppointmentDraftModel(
+
+                    idClient: clientId,
+
+                    idLawyer: requestedLawyerId,
+
+                    lawyerName: lawyer.user.name,
+
+                    startTime: requestedStartTime,
+
+                    finalHour: requestedFinalHour,
+
+                    durationHours: requestedDuration,
+
+                    modality: requestedModality,
+
+                    hourlyRate: hourlyRate,
+
+                    sessionIdentifier: sessionIdentifier
+                )
+
+                guard draft.isValid else {
+
+                    self.showScheduleError(
+                        "Los datos de la contratación ya no son válidos."
+                    )
+
+                    return
+                }
+
+                // Restablecer el calendario si el cliente
+                // abandona el proceso de contratación.
+
+                coordinator.onPaymentSheetClosed = {
+                    [weak self] in
+
+                    self?.resetBookingSelection()
+                }
+
+                // Mostrar el resumen sin registrar una cita.
+
+                coordinator.prepareAppointment(draft)
 
             } catch {
 
@@ -1497,7 +1610,8 @@ extension AppointmentScheduleCollectionViewController:
                 guard SessionManager.shared.sessionIdentifier ==
                         sessionIdentifier,
 
-                      SessionManager.shared.clientId == clientId,
+                      SessionManager.shared.clientId ==
+                        clientId,
 
                       self.viewIfLoaded?.window != nil else {
 

@@ -19,9 +19,10 @@ class PaymentSummaryCollectionViewController: CoreCollectionViewController {
   private let titleHeader: String = "Resumen del pago"
   private let descriptionPage: String = "Confirma los detalles de tu contratación"
   weak var coordinator: BookingCoordinator?
-  // Obtener la cita registrada desde el coordinador
-  private var appointment: AppointmentResponseModel? {
-      return coordinator?.createdAppointment
+  
+  // Obtener la contratación temporal desde el coordinador
+  private var appointment: AppointmentDraftModel? {
+      return coordinator?.appointmentDraft
   }
   
     override func viewDidLoad() {
@@ -81,8 +82,7 @@ class PaymentSummaryCollectionViewController: CoreCollectionViewController {
   }
   
   @objc func backBtnTapped() {
-    navigationController?.dismiss(animated: true)
-    //navigationController?.popViewController(animated: true)
+      coordinator?.closePaymentSheet()
   }
   
   //MARK: - REGISTER CELLS
